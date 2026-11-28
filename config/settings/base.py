@@ -96,7 +96,11 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "media/"
-MEDIA_ROOT = BASE_DIR / "media"
+MEDIA_ROOT = env("MEDIA_ROOT", default=str(BASE_DIR / "media"))
+# Production (Hostinger) serves /media/ from nginx. Environments without nginx (the Render staging
+# site) set SERVE_MEDIA=true so Django serves product images itself. Private uploads (resumes) are
+# never served either way.
+SERVE_MEDIA = env.bool("SERVE_MEDIA", default=False)
 
 REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
@@ -109,7 +113,11 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAdminUser"],
     # Only public *writes* are throttled. Reads are cheap and cacheable, and a server-rendered
     # frontend would share a single IP, so a per-IP read limit could take the site down.
-    "DEFAULT_THROTTLE_RATES": {"forms": env("THROTTLE_FORMS", default="10/hour")},
+    "DEFAULT_THROTTLE_RATES": {
+        "forms": env("THROTTLE_FORMS", default="10/hour"),
+        # A visitor waiting for a live Meet link polls every ~3 s (20/min per open tab).
+        "meeting_status": env("THROTTLE_MEETING_STATUS", default="120/min"),
+    },
     # Behind nginx every request comes from the proxy; set NUM_PROXIES=1 in production
     # so throttling uses the real client IP from X-Forwarded-For.
     "NUM_PROXIES": env.int("NUM_PROXIES", default=None),
@@ -133,12 +141,25 @@ RESUME_MAX_BYTES = 5 * 1024 * 1024
 DEFAULT_COUNTRY_CODE = env("DEFAULT_COUNTRY_CODE", default="91")
 MEETING_MAX_DAYS_AHEAD = 90
 
+# Live Meet link (visitor's page polls GET /api/v1/meetings/<token>/status/)
+MEETING_LIVE_WAIT_SECONDS = env.int("MEETING_LIVE_WAIT_SECONDS", default=300)   # then "we'll email you the link"
+MEETING_LINK_TTL_SECONDS = env.int("MEETING_LINK_TTL_SECONDS", default=86400)   # link no longer shown after this
+MEETING_POLL_SECONDS = env.int("MEETING_POLL_SECONDS", default=3)               # hint sent to the frontend
+MEETING_DESK_POLL_SECONDS = env.int("MEETING_DESK_POLL_SECONDS", default=4)     # staff desk refresh interval
+# A staff member's claim on a LIVE request lapses if no link was provided within this time, so the
+# request is offered to everyone again. (Claims on scheduled requests never lapse.)
+MEETING_CLAIM_SECONDS = env.int("MEETING_CLAIM_SECONDS", default=120)
+
 ENABLE_API_DOCS = env.bool("ENABLE_API_DOCS", default=False)  # Swagger UI; off in production
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "Express Tradecom API",
     "VERSION": "0.1.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    "POSTPROCESSING_HOOKS": [
+        "drf_spectacular.hooks.postprocess_schema_enums",  # (the default hook)
+        "apps.common.schema.hide_honeypot_fields",
+    ],
 }
 
 CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=[])

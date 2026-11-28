@@ -1,0 +1,27 @@
+.desk-banner { padding: 10px 14px; border-radius: 4px; margin-bottom: 10px; }
+.desk-banner--off { background: #fff3cd; border: 1px solid #e0c36a; }
+.desk-banner--on { background: #d9f2dd; border: 1px solid #7bbf86; }
+.desk-status { margin-left: 12px; color: #666; }
+.desk-empty { padding: 24px; text-align: center; color: #666; border: 1px dashed #bbb; border-radius: 4px; }
+.desk-card { border: 1px solid #ccc; border-left: 6px solid #2e7d32; border-radius: 4px; padding: 12px 14px; margin: 10px 0; background: #fff; }
+.desk-card--warn { border-left-color: #f0a500; }
+.desk-card--urgent { border-left-color: #c62828; background: #fff6f6; }
+.desk-card--done { border-left-color: #888; background: #f7f7f7; }
+.desk-card h3 { margin: 0 0 6px; font-size: 15px; }
+.desk-meta { color: #555; margin: 2px 0; }
+.desk-wait { font-weight: bold; float: right; }
+.desk-form { margin-top: 8px; }
+.desk-form input[type=text] { width: 60%; min-width: 260px; }
+.desk-msg { margin-left: 8px; }
+.desk-msg--ok { color: #2e7d32; }
+.desk-msg--err { color: #c62828; }
+.desk-h { margin: 22px 0 6px; font-size: 16px; }
+.desk-h small { font-weight: normal; color: #777; }
+.desk-card--mine { border-left-color: #1565c0; background: #f2f7fd; }
+.desk-card--other { border-left-color: #8e24aa; background: #faf5fc; }
+.desk-owner { font-weight: bold; }
+.desk-actions { margin-top: 8px; }
+.desk-actions .button { margin-right: 6px; }
+.desk-complete { margin-left: 12px; }
+.desk-complete[disabled] { opacity: .45; cursor: not-allowed; }
+.desk-form input[type=text][disabled] { background: #eee; color: #777; }

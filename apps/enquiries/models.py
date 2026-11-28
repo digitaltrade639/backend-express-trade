@@ -55,6 +55,11 @@ class ProductEnquiry(DeliveryTrackedModel):
     callback_at = models.DateTimeField(null=True, blank=True)
     visitor_type = models.CharField(max_length=20, choices=VisitorType.choices, blank=True)
     message = models.TextField(blank=True, max_length=2000)
+    meeting = models.OneToOneField(
+        "MeetingRequest", null=True, blank=True, editable=False, on_delete=models.SET_NULL,
+        related_name="product_enquiry",
+        help_text="The Google Meet request created from this enquiry (when Google Meet was chosen)",
+    )
 
     class Meta(DeliveryTrackedModel.Meta):
         verbose_name_plural = "product enquiries"
@@ -120,6 +125,17 @@ class MeetingRequest(DeliveryTrackedModel):
     link_sent_at = models.DateTimeField(null=True, blank=True, editable=False)
     link_attempts = models.PositiveSmallIntegerField(default=0, editable=False)
     link_error = models.TextField(blank=True, editable=False)
+    assigned_to = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, editable=False, on_delete=models.SET_NULL,
+        related_name="claimed_meetings",
+        help_text="The staff member handling this request (claimed on the Meeting desk, or by pasting the link)",
+    )
+    assigned_at = models.DateTimeField(null=True, blank=True, editable=False)
+    public_token = models.CharField(
+        max_length=43, null=True, blank=True, unique=True, editable=False,
+        help_text="Unguessable id the visitor's page uses to watch for the link. Only live meetings "
+                  "have one; scheduled meetings and older rows stay empty (NULL).",
+    )
 
     class Meta(DeliveryTrackedModel.Meta):
         pass
@@ -130,6 +146,44 @@ class MeetingRequest(DeliveryTrackedModel):
     def clean(self):
         if self.meeting_type == self.Type.SCHEDULED and not self.preferred_at:
             raise ValidationError({"preferred_at": "A preferred date and time is required."})
+
+    # How a meeting's progress moves the product enquiry it came from (forward only). A cancelled
+    # meeting says nothing about the enquiry (the visitor may still want a quote), so it is not mapped.
+    ENQUIRY_STATUS_FOR_MEETING = {
+        MeetingStatus.LINK_SHARED: DeliveryTrackedModel.Status.CONTACTED,
+        MeetingStatus.COMPLETED: DeliveryTrackedModel.Status.CLOSED,
+    }
+    ENQUIRY_STATUS_ORDER = (DeliveryTrackedModel.Status.NEW, DeliveryTrackedModel.Status.CONTACTED,
+                            DeliveryTrackedModel.Status.CLOSED)
+
+    def sync_enquiry_status(self):
+        """Move the linked product enquiry forward to match this meeting. Never moves it backwards
+        (staff may have set it by hand), and uses update() so notes and other edits are untouched.
+        Returns True if the enquiry changed."""
+        target = self.ENQUIRY_STATUS_FOR_MEETING.get(self.status)
+        if target is None:
+            return False
+        try:
+            enquiry = self.product_enquiry
+        except ProductEnquiry.DoesNotExist:  # not every meeting comes from an enquiry
+            return False
+        order = self.ENQUIRY_STATUS_ORDER
+        if order.index(enquiry.status) >= order.index(target):
+            return False
+        changed = ProductEnquiry.objects.filter(pk=enquiry.pk, status=enquiry.status).update(
+            status=target, updated_at=timezone.now())
+        return bool(changed)
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        fields = kwargs.get("update_fields")
+        if fields is None or "status" in fields:  # e.g. claiming a request does not touch the enquiry
+            self.sync_enquiry_status()
+
+    @property
+    def is_live(self):
+        """The visitor is watching this meeting live (it was issued a token)."""
+        return bool(self.public_token)
 
     @property
     def link_pending(self):

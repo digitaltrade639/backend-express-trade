@@ -1,18 +1,28 @@
+import re
+
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import status
+from rest_framework.exceptions import NotFound
 from rest_framework.generics import CreateAPIView
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
+from rest_framework.views import APIView
 
-from apps.common.api import PublicAPIMixin, detail_response
+from apps.common.api import DetailSerializer, PublicAPIMixin, detail_response, log_honeypot
 from apps.common.background import run_in_background
 
 from .delivery import deliver
 from .models import MeetingRequest
 from .serializers import (
     ContactEnquirySerializer,
+    LiveFormResponseSerializer,
     MeetingRequestSerializer,
+    MeetingStatusSerializer,
     ProductEnquirySerializer,
 )
+from .services import fake_meeting_payload, live_status, meeting_payload
+
+TOKEN_SHAPE = re.compile(r"^[A-Za-z0-9_-]{43}$")  # secrets.token_urlsafe(32)
 
 THANKS = {"detail": "Thank you. Your enquiry has been received and our team will get back to you."}
 
@@ -24,19 +34,47 @@ class PublicFormView(PublicAPIMixin, CreateAPIView):
     throttle_classes = [ScopedRateThrottle]
     success_message = THANKS
 
+    def build_response(self, obj):
+        """The 201 body for a saved submission. Live views add a `meeting` object here."""
+        return Response(self.success_message, status=status.HTTP_201_CREATED)
+
+    def honeypot_response(self, validated_data):
+        """Bots get the same shape as a real submission, but nothing is saved."""
+        return Response(self.success_message, status=status.HTTP_201_CREATED)
+
     @detail_response(201)
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         if serializer.validated_data.get("website"):  # honeypot tripped: fake success
-            return Response(self.success_message, status=status.HTTP_201_CREATED)
+            log_honeypot(request)
+            return self.honeypot_response(serializer.validated_data)
         obj = serializer.save()
         run_in_background(deliver, type(obj), obj.pk)
-        return Response(self.success_message, status=status.HTTP_201_CREATED)
+        return self.build_response(obj)
 
 
+def _with_meeting(message, payload):
+    return Response({**message, "meeting": payload}, status=status.HTTP_201_CREATED)
+
+
+@extend_schema_view(post=extend_schema(responses={201: LiveFormResponseSerializer}))
 class ProductEnquiryView(PublicFormView):
     serializer_class = ProductEnquirySerializer
+
+    @staticmethod
+    def _wants_live_meet(data):
+        return data.get("preferred_contact") == "google_meet" and not data.get("callback_at")
+
+    def build_response(self, obj):
+        if obj.meeting_id and obj.meeting.is_live:  # Google Meet chosen, no time -> watch for the link
+            return _with_meeting(self.success_message, meeting_payload(obj.meeting))
+        return super().build_response(obj)
+
+    def honeypot_response(self, data):
+        if self._wants_live_meet(data):
+            return _with_meeting(self.success_message, fake_meeting_payload())
+        return super().honeypot_response(data)
 
 
 class ContactEnquiryView(PublicFormView):
@@ -57,7 +95,37 @@ class ScheduledMeetingView(MeetingRequestView):
                                  "send the Google Meet link by email or WhatsApp."}
 
 
+@extend_schema_view(post=extend_schema(responses={201: LiveFormResponseSerializer}))
 class InstantMeetingView(MeetingRequestView):
     meeting_type = MeetingRequest.Type.INSTANT
     success_message = {"detail": "Thank you. Our team has been notified and will send you a "
                                  "Google Meet link shortly."}
+
+    def build_response(self, obj):
+        return _with_meeting(self.success_message, meeting_payload(obj))
+
+    def honeypot_response(self, data):
+        return _with_meeting(self.success_message, fake_meeting_payload())
+
+
+class MeetingStatusView(PublicAPIMixin, APIView):
+    """The visitor's page polls this while waiting for staff to provide the Meet link.
+
+    Answers by token only (unguessable, issued when the live request was created). Never returns
+    personal data, and is never cached: the answer changes the moment staff paste the link."""
+
+    cache_public = False
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "meeting_status"
+
+    @extend_schema(
+        parameters=[OpenApiParameter("token", str, OpenApiParameter.PATH)],
+        responses={200: MeetingStatusSerializer, 404: DetailSerializer},
+    )
+    def get(self, request, token):
+        if not TOKEN_SHAPE.match(token):  # wrong shape: no need to ask the database
+            raise NotFound()
+        meeting = MeetingRequest.objects.filter(public_token=token).only("status", "meet_link", "created_at").first()
+        if meeting is None:  # unknown, or a scheduled meeting (no token): all look identical
+            raise NotFound()
+        return Response(live_status(meeting))

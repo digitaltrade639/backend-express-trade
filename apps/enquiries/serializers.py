@@ -1,17 +1,20 @@
 from datetime import timedelta
 
 from django.conf import settings
+from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
 
 from apps.catalog.models import Product
 
 from .models import ContactEnquiry, MeetingRequest, ProductEnquiry
+from .services import create_meeting
 
 
 class HoneypotMixin(serializers.Serializer):
-    """Bots fill every field. `website` is hidden from humans; if it is filled we pretend
-    success but save nothing (see HoneypotCreateMixin)."""
+    # Bots fill every field. `website` is hidden from humans; if it is filled we pretend success but
+    # save nothing (see PublicFormView.create). A comment, not a docstring, so it stays out of the
+    # public API docs, and apps.common.schema removes the field from them too.
 
     website = serializers.CharField(required=False, allow_blank=True, write_only=True)
 
@@ -33,8 +36,22 @@ class ProductEnquirySerializer(HoneypotMixin, serializers.ModelSerializer):
 
     def create(self, validated_data):
         validated_data.pop("website", None)
-        validated_data["product_name"] = validated_data["product"].name
-        return super().create(validated_data)
+        product = validated_data["product"]
+        validated_data["product_name"] = product.name
+        with transaction.atomic():  # the enquiry and its meeting are saved together or not at all
+            if validated_data.get("preferred_contact") == ProductEnquiry.Contact.GOOGLE_MEET:
+                callback_at = validated_data.get("callback_at")
+                # No time chosen -> the visitor wants to talk now: a live (watched) instant meeting.
+                # A time chosen -> a scheduled meeting the team confirms later (not live).
+                validated_data["meeting"] = create_meeting(
+                    meeting_type=MeetingRequest.Type.SCHEDULED if callback_at else MeetingRequest.Type.INSTANT,
+                    name=validated_data["name"], email=validated_data["email"], phone=validated_data["phone"],
+                    visitor_type=validated_data.get("visitor_type", ""),
+                    message=f"Product enquiry: {product.name}\n{validated_data.get('message', '')}",
+                    preferred_at=callback_at, live=not callback_at,
+                    already_notified=True,  # the enquiry's own emails cover the team and the visitor
+                )
+            return super().create(validated_data)
 
 
 class ContactEnquirySerializer(HoneypotMixin, serializers.ModelSerializer):
@@ -70,7 +87,34 @@ class MeetingRequestSerializer(HoneypotMixin, serializers.ModelSerializer):
 
     def create(self, validated_data):
         validated_data.pop("website", None)
-        validated_data["meeting_type"] = self.context["meeting_type"]
-        if validated_data["meeting_type"] == MeetingRequest.Type.INSTANT:
-            validated_data["preferred_at"] = None
-        return super().create(validated_data)
+        instant = self.context["meeting_type"] == MeetingRequest.Type.INSTANT
+        return create_meeting(
+            meeting_type=self.context["meeting_type"],
+            name=validated_data["name"], email=validated_data["email"], phone=validated_data["phone"],
+            visitor_type=validated_data.get("visitor_type", ""), message=validated_data.get("message", ""),
+            preferred_at=None if instant else validated_data.get("preferred_at"),
+            live=instant,  # only instant requests are watched live; scheduled ones stay with the team
+        )
+
+
+class LiveMeetingSerializer(serializers.Serializer):
+    """The `meeting` object returned after a live Meet request: use `poll_url` to watch for the link."""
+
+    token = serializers.CharField()
+    status = serializers.CharField()
+    poll_url = serializers.CharField()
+    poll_after_seconds = serializers.IntegerField()
+    wait_seconds = serializers.IntegerField()
+
+
+class LiveFormResponseSerializer(serializers.Serializer):
+    detail = serializers.CharField()
+    meeting = LiveMeetingSerializer(required=False, help_text="Present only when the visitor will get a live link")
+
+
+class MeetingStatusSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(choices=["waiting", "ready", "delayed", "closed"])
+    meet_link = serializers.CharField(required=False, help_text="Only when status is ready")
+    elapsed_seconds = serializers.IntegerField(required=False, help_text="Only when status is waiting")
+    wait_seconds = serializers.IntegerField(required=False, help_text="Only when status is waiting")
+    message = serializers.CharField(required=False, help_text="Only when status is delayed")

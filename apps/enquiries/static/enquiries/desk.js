@@ -1,0 +1,377 @@
+/* Meeting desk: live list of visitors waiting for a Google Meet link, plus scheduled requests.
+ * Polls a staff-only JSON endpoint, plays a sound and shows a notification for new unclaimed live
+ * requests, shows who is handling each request, and lets staff claim, release, take over and paste
+ * the link. No inline script, and visitor-supplied text only ever enters the page through
+ * textContent (never as markup). */
+(function () {
+  "use strict";
+  var root = document.getElementById("meeting-desk");
+  if (!root) { return; }
+
+  var dataUrl = root.dataset.dataUrl;
+  var linkUrlTemplate = root.dataset.linkUrl;
+  var claimUrlTemplate = root.dataset.claimUrl;
+  var releaseUrlTemplate = root.dataset.releaseUrl;
+  var completeUrlTemplate = root.dataset.completeUrl;
+  var pollMs = (parseInt(root.dataset.poll, 10) || 4) * 1000;
+  var canPaste = root.dataset.canPaste === "1";
+  var csrfInput = document.querySelector("#desk-csrf input[name=csrfmiddlewaretoken]");
+  var csrf = csrfInput ? csrfInput.value : "";
+
+  var listEl = document.getElementById("desk-list");
+  var emptyEl = document.getElementById("desk-empty");
+  var schedListEl = document.getElementById("desk-sched-list");
+  var schedEmptyEl = document.getElementById("desk-sched-empty");
+  var statusEl = document.getElementById("desk-status");
+  var bannerEl = document.getElementById("desk-banner");
+  var enableBtn = document.getElementById("desk-enable");
+
+  var baseTitle = document.title;
+  var seen = null;            // ids already known; null until the first load (which is silent)
+  var cards = {};             // id -> card object
+  var serverOffsetMs = 0;     // server clock minus this browser's clock
+  var audioCtx = null;
+  var openCount = 0;
+  var flashTimer = null;
+
+  // ---------- alerts ----------
+  function beep(times) {
+    if (!audioCtx) { return; }
+    var t = audioCtx.currentTime;
+    for (var i = 0; i < times; i++) {
+      var osc = audioCtx.createOscillator();
+      var gain = audioCtx.createGain();
+      osc.frequency.value = 880;
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.3, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+      osc.start(t);
+      osc.stop(t + 0.3);
+      t += 0.4;
+    }
+  }
+
+  function refreshBanner() {
+    var notifOk = ("Notification" in window) && Notification.permission === "granted";
+    var on = !!audioCtx;
+    bannerEl.className = "desk-banner " + (on ? "desk-banner--on" : "desk-banner--off");
+    bannerEl.textContent = on
+      ? "Alerts are on: you will hear a sound" + (notifOk ? " and see a notification" : " (notifications are blocked in this browser)") + " for each new request nobody is handling yet."
+      : "Alerts are off. Click the button so this page can play a sound and show a notification when a visitor is waiting.";
+    enableBtn.hidden = on && notifOk;
+  }
+
+  enableBtn.addEventListener("click", function () {
+    // Browsers only allow sound and notification permission after a click.
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) { audioCtx = audioCtx || new AC(); audioCtx.resume(); beep(1); }
+    } catch (e) { /* no audio available */ }
+    if ("Notification" in window && Notification.permission === "default") {
+      Notification.requestPermission().then(refreshBanner);
+    }
+    refreshBanner();
+  });
+
+  function notify(title, item) {
+    beep(3);
+    if ("Notification" in window && Notification.permission === "granted") {
+      try {
+        var n = new Notification(title, {
+          body: item.name + (item.product ? " · " + item.product : ""),
+          tag: "meet-" + item.id,
+          requireInteraction: true
+        });
+        n.onclick = function () { window.focus(); n.close(); };
+      } catch (e) { /* some browsers only allow notifications from a service worker */ }
+    }
+  }
+
+  function updateTitle() {
+    if (flashTimer) { clearInterval(flashTimer); flashTimer = null; }
+    if (openCount === 0) { document.title = baseTitle; return; }
+    var waiting = "(" + openCount + ") Meet request" + (openCount > 1 ? "s" : "") + " waiting";
+    document.title = waiting;
+    flashTimer = setInterval(function () {
+      document.title = document.title === waiting ? "☎ New visitor waiting!" : waiting;
+    }, 1000);
+  }
+
+  // ---------- rendering (textContent only) ----------
+  function el(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) { node.className = cls; }
+    if (text !== undefined && text !== null) { node.textContent = text; }
+    return node;
+  }
+
+  function formatWait(seconds) {
+    var m = Math.floor(seconds / 60), s = seconds % 60;
+    return (m ? m + "m " : "") + (s < 10 && m ? "0" : "") + s + "s";
+  }
+
+  function ago(seconds) {
+    if (seconds === null || seconds === undefined) { return ""; }
+    if (seconds < 60) { return seconds + "s ago"; }
+    if (seconds < 3600) { return Math.floor(seconds / 60) + "m ago"; }
+    return Math.floor(seconds / 3600) + "h ago";
+  }
+
+  function url(template, id) { return template.replace("__ID__", String(id)); }
+
+  function post(template, id, body) {
+    return fetch(url(template, id), {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {"X-CSRFToken": csrf, "Content-Type": "application/x-www-form-urlencoded"},
+      body: body || ""
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (b) { return {ok: r.ok, body: b, status: r.status}; });
+    });
+  }
+
+  function setMsg(node, text, ok) {
+    node.textContent = text;
+    node.className = "desk-msg" + (ok === true ? " desk-msg--ok" : ok === false ? " desk-msg--err" : "");
+  }
+
+  function buildCard(item) {
+    var c = {id: item.id, kind: item.kind, item: item};
+    c.el = el("div", "desk-card");
+    c.waitEl = el("span", "desk-wait");
+    c.el.appendChild(c.waitEl);
+    c.el.appendChild(el("h3", null, item.name));
+
+    var phoneLine = el("div", "desk-meta");
+    var phoneLink = el("a", null, item.phone);
+    phoneLink.href = "tel:" + String(item.phone).replace(/[^0-9+]/g, "");  // digits and + only
+    phoneLine.appendChild(document.createTextNode("Phone: "));
+    phoneLine.appendChild(phoneLink);
+    phoneLine.appendChild(document.createTextNode("  ·  " + item.email));
+    c.el.appendChild(phoneLine);
+
+    if (item.kind === "scheduled" && item.preferred_at) {
+      c.el.appendChild(el("div", "desk-meta", "Wants to meet: " + new Date(item.preferred_at).toLocaleString()));
+    }
+    if (item.product) { c.el.appendChild(el("div", "desk-meta", "Product: " + item.product)); }
+    if (item.visitor_type) { c.el.appendChild(el("div", "desk-meta", "Visitor type: " + item.visitor_type)); }
+    if (item.message) { c.el.appendChild(el("div", "desk-meta", item.message)); }
+
+    c.ownerEl = el("div", "desk-meta desk-owner");
+    c.el.appendChild(c.ownerEl);
+    c.stateEl = el("div", "desk-meta");
+    c.el.appendChild(c.stateEl);
+
+    c.actionsEl = el("div", "desk-actions");
+    c.msgEl = el("span", "desk-msg");
+    if (canPaste) {
+      c.claimBtn = el("button", "button", "I'll handle this");
+      c.takeBtn = el("button", "button", "Take over");
+      c.releaseBtn = el("button", "button", "Release");
+      c.completeBtn = el("button", "button desk-complete", "Mark completed");
+      [c.claimBtn, c.takeBtn, c.releaseBtn, c.completeBtn].forEach(function (b) { b.type = "button"; c.actionsEl.appendChild(b); });
+      c.claimBtn.addEventListener("click", function () { doClaim(c, false); });
+      c.takeBtn.addEventListener("click", function () {
+        var who = c.item.claim.holder || "someone";
+        if (window.confirm(who + " is handling this request. Take it over?")) { doClaim(c, true); }
+      });
+      c.releaseBtn.addEventListener("click", function () { doRelease(c); });
+      c.completeBtn.addEventListener("click", function () {
+        var enquiry = c.item.product ? " The product enquiry for " + c.item.product + " will be closed too." : "";
+        if (window.confirm("Mark the request from " + c.item.name + " as completed?" + enquiry)) { doComplete(c); }
+      });
+      c.actionsEl.appendChild(c.msgEl);
+      c.el.appendChild(c.actionsEl);
+
+      c.form = el("form", "desk-form");
+      c.input = el("input");
+      c.input.type = "text";
+      c.input.autocomplete = "off";
+      c.input.setAttribute("aria-label", "Google Meet link for " + item.name);
+      c.sendBtn = el("button", "button default", "Send link");
+      c.sendBtn.type = "submit";
+      c.form.appendChild(c.input);
+      c.form.appendChild(document.createTextNode(" "));
+      c.form.appendChild(c.sendBtn);
+      c.formMsg = el("span", "desk-msg");
+      c.form.appendChild(c.formMsg);
+      c.form.addEventListener("submit", function (ev) { ev.preventDefault(); sendLink(c); });
+      c.el.appendChild(c.form);
+    }
+
+    var detailWrap = el("div", "desk-meta");
+    var detail = el("a", null, "Open full record");
+    detail.href = item.admin_url;
+    detailWrap.appendChild(detail);
+    c.el.appendChild(detailWrap);
+    return c;
+  }
+
+  function updateCard(c, item) {
+    c.item = item;
+    c.createdMs = Date.parse(item.created_at);
+    var claim = item.claim;
+    c.done = !!item.meet_link;
+    c.claimState = claim.state;
+
+    if (claim.state === "mine") {
+      c.ownerEl.textContent = "You are handling this" + (claim.seconds_ago !== null ? " (since " + ago(claim.seconds_ago) + ")" : "");
+    } else if (claim.state === "other") {
+      c.ownerEl.textContent = claim.holder + " is handling this" + (claim.seconds_ago !== null ? " (since " + ago(claim.seconds_ago) + ")" : "");
+    } else if (claim.holder) {
+      c.ownerEl.textContent = "Last handled by " + claim.holder + " (claim expired)";
+    } else {
+      c.ownerEl.textContent = "Nobody is handling this yet";
+    }
+
+    if (item.meet_link) {
+      c.stateEl.textContent = "Link sent to the visitor" + (item.kind === "live" ? "'s page" : "") + (item.link_emailed ? " and emailed." : " (email pending).");
+    } else {
+      c.stateEl.textContent = item.kind === "live" ? "Waiting for a Meet link" : "Waiting for the team to confirm";
+    }
+
+    if (canPaste) {
+      c.claimBtn.hidden = claim.state !== "none";
+      c.takeBtn.hidden = claim.state !== "other";
+      c.releaseBtn.hidden = claim.state !== "mine" || c.done;
+      // Finishing needs the same ownership as pasting a link: take over first if a colleague has it.
+      c.completeBtn.hidden = claim.state === "other";
+      c.completeBtn.className = "button desk-complete" + (c.done ? " default" : "");
+      // Only once the link was shared: finishing something that never started is almost always a mis-click.
+      c.completeBtn.disabled = !c.done;
+      c.completeBtn.title = c.done ? "" : "Send the Meet link first";
+      var locked = claim.state === "other";
+      c.input.disabled = locked;
+      c.sendBtn.disabled = locked;
+      c.input.placeholder = locked ? claim.holder + " is handling this" : "https://meet.google.com/abc-defg-hij";
+    }
+  }
+
+  function tickWaits() {
+    var now = Date.now() + serverOffsetMs;
+    Object.keys(cards).forEach(function (id) {
+      var c = cards[id];
+      var secs = Math.max(0, Math.floor((now - c.createdMs) / 1000));
+      var cls = "desk-card";
+      if (c.done) {
+        cls += " desk-card--done";
+        c.waitEl.textContent = "";
+      } else {
+        if (c.kind === "live") { c.waitEl.textContent = "waiting " + formatWait(secs); }
+        else { c.waitEl.textContent = ""; }
+        if (c.claimState === "mine") { cls += " desk-card--mine"; }
+        else if (c.claimState === "other") { cls += " desk-card--other"; }
+        else if (c.kind === "live") { cls += secs > 180 ? " desk-card--urgent" : secs > 60 ? " desk-card--warn" : ""; }
+      }
+      c.el.className = cls;
+    });
+  }
+  setInterval(tickWaits, 1000);
+
+  function render(data) {
+    serverOffsetMs = Date.parse(data.server_time) - Date.now();
+    var present = {};
+    var toAlert = null;
+    var alertTitle = "";
+    data.items.forEach(function (item) {
+      present[item.id] = true;
+      var c = cards[item.id];
+      var isNew = !c;
+      if (isNew) {
+        c = cards[item.id] = buildCard(item);
+        var parent = item.kind === "scheduled" ? schedListEl : listEl;
+        parent.appendChild(c.el);
+      }
+      var wasClaimed = !isNew && c.claimState && c.claimState !== "none";
+      updateCard(c, item);
+      // Alert only for live requests that nobody is handling: a new one, or one whose claim lapsed.
+      if (item.kind === "live" && !item.meet_link && item.claim.state === "none") {
+        if (isNew && seen !== null) { toAlert = item; alertTitle = "New Google Meet request"; }
+        else if (wasClaimed) { toAlert = item; alertTitle = "Request released: visitor still waiting"; }
+      }
+    });
+    Object.keys(cards).forEach(function (id) {
+      if (!present[id]) { cards[id].el.parentNode.removeChild(cards[id].el); delete cards[id]; }
+    });
+    // keep live cards newest first, scheduled soonest first (server order)
+    var liveItems = data.items.filter(function (i) { return i.kind === "live"; });
+    liveItems.forEach(function (item) { listEl.appendChild(cards[item.id].el); });
+    var schedItems = data.items.filter(function (i) { return i.kind === "scheduled"; });
+    schedItems.forEach(function (item) { schedListEl.appendChild(cards[item.id].el); });
+    if (seen === null) { seen = {}; }
+    data.items.forEach(function (item) { seen[item.id] = true; });
+
+    openCount = liveItems.filter(function (i) { return !i.meet_link && i.claim.state !== "other" && i.claim.state !== "mine"; }).length;
+    emptyEl.hidden = liveItems.length > 0;
+    schedEmptyEl.hidden = schedItems.length > 0;
+    updateTitle();
+    tickWaits();
+    if (toAlert) { notify(alertTitle, toAlert); }
+    statusEl.textContent = "Updated " + new Date().toLocaleTimeString();
+  }
+
+  // ---------- actions ----------
+  function doClaim(c, takeOver) {
+    setMsg(c.msgEl, "...", null);
+    post(claimUrlTemplate, c.id, takeOver ? "take_over=1" : "").then(function (res) {
+      if (res.ok) { setMsg(c.msgEl, "", null); poll(true); }
+      else { setMsg(c.msgEl, res.body.error || ("Could not claim (error " + res.status + ")."), false); poll(true); }
+    }).catch(function () { setMsg(c.msgEl, "Network problem. Try again.", false); });
+  }
+
+  function doRelease(c) {
+    post(releaseUrlTemplate, c.id).then(function (res) {
+      if (res.ok) { setMsg(c.msgEl, "", null); poll(true); }
+      else { setMsg(c.msgEl, res.body.error || ("Could not release (error " + res.status + ")."), false); }
+    }).catch(function () { setMsg(c.msgEl, "Network problem. Try again.", false); });
+  }
+
+  function doComplete(c) {
+    c.completeBtn.disabled = true;
+    setMsg(c.msgEl, "...", null);
+    post(completeUrlTemplate, c.id).then(function (res) {
+      if (res.ok) { setMsg(c.msgEl, "Completed.", true); poll(true); }  // the card leaves on the next refresh
+      else { setMsg(c.msgEl, res.body.error || ("Could not complete (error " + res.status + ")."), false); poll(true); }
+    }).catch(function () {
+      setMsg(c.msgEl, "Network problem. Try again.", false);
+    }).then(function () { c.completeBtn.disabled = !c.done; });
+  }
+
+  function sendLink(c) {
+    var link = c.input.value.trim();
+    if (!link) { setMsg(c.formMsg, "Paste the Meet link first.", false); return; }
+    c.sendBtn.disabled = true;
+    setMsg(c.formMsg, "Sending...", null);
+    post(linkUrlTemplate, c.id, "link=" + encodeURIComponent(link)).then(function (res) {
+      if (res.ok) {
+        c.input.value = "";
+        setMsg(c.formMsg, res.body.changed ? "Sent. The visitor sees it now and gets an email." : "That link was already sent.", true);
+        poll(true);
+      } else {
+        setMsg(c.formMsg, res.body.error || (res.status === 403 ? "Your role cannot send links." : "Could not send (error " + res.status + ")."), false);
+        if (res.status === 409) { poll(true); }
+      }
+    }).catch(function () {
+      setMsg(c.formMsg, "Network problem. Try again.", false);
+    }).then(function () { c.sendBtn.disabled = c.claimState === "other"; });
+  }
+
+  var timer = null;
+  function poll() {
+    if (timer) { clearTimeout(timer); timer = null; }
+    fetch(dataUrl, {credentials: "same-origin", cache: "no-store", headers: {"Accept": "application/json"}})
+      .then(function (r) {
+        if (r.status === 403 || r.redirected) { throw new Error("Please log in again."); }
+        if (!r.ok) { throw new Error("Server error " + r.status); }
+        return r.json();
+      })
+      .then(render)
+      .catch(function (e) { statusEl.textContent = "Connection problem (" + e.message + "). Retrying..."; })
+      .then(function () { timer = setTimeout(poll, pollMs); });
+  }
+
+  refreshBanner();
+  poll();
+})();

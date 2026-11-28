@@ -10,7 +10,10 @@ ENABLE_API_DOCS = True
 # .env to try other values (for example THROTTLE_FORMS=3/hour to see the limit in action).
 REST_FRAMEWORK = {  # noqa: F405
     **REST_FRAMEWORK,  # noqa: F405
-    "DEFAULT_THROTTLE_RATES": {"forms": env("THROTTLE_FORMS", default="10000/hour")},  # noqa: F405
+    "DEFAULT_THROTTLE_RATES": {
+        "forms": env("THROTTLE_FORMS", default="10000/hour"),  # noqa: F405
+        "meeting_status": env("THROTTLE_MEETING_STATUS", default="100000/hour"),  # noqa: F405
+    },
 }
 ADMIN_LOGIN_MAX_ATTEMPTS = env.int("ADMIN_LOGIN_MAX_ATTEMPTS", default=1000)  # noqa: F405
 

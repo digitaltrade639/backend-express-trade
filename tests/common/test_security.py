@@ -306,3 +306,48 @@ def test_production_cors_has_no_wildcards():
     regexes, origins = _cors("config.settings.prod")
     assert regexes == []  # only the explicit list from the environment
     assert "*" not in origins
+
+
+# ---- the spam-trap field must not trip up people testing through the API docs -----------------------------
+
+def test_api_docs_do_not_show_the_hidden_spam_trap_field():
+    """Swagger UI pre-fills every field it shows with "string". The hidden `website` trap would then be
+    filled in, and every test submission would be silently ignored."""
+    from drf_spectacular.generators import SchemaGenerator
+
+    schema = SchemaGenerator().get_schema(request=None, public=True)
+    shown = {name: list(spec.get("properties", {})) for name, spec in schema["components"]["schemas"].items()}
+    assert not [name for name, props in shown.items() if "website" in props], shown
+    # the real fields are still documented
+    assert "email" in shown["ProductEnquiry"] and "product" in shown["ProductEnquiry"]
+    assert "consent" in " ".join(" ".join(p) for p in shown.values())
+
+
+def test_the_spam_trap_still_works_even_though_it_is_not_documented(client, site_setting):
+    import json
+
+    from apps.enquiries.models import ContactEnquiry
+
+    res = client.post("/api/v1/enquiries/contact/", json.dumps(
+        {"name": "Bot", "email": "b@example.com", "message": "buy now", "website": "http://spam"}),
+        content_type="application/json")
+    assert res.status_code == 201 and ContactEnquiry.objects.count() == 0
+
+
+@pytest.mark.parametrize("url,payload", [
+    ("/api/v1/enquiries/contact/", {"name": "B", "email": "b@example.com", "message": "m", "website": "x"}),
+    ("/api/v1/enquiries/product/", None),
+    ("/api/v1/meetings/instant/", {"name": "B", "email": "b@example.com", "phone": "9876543210", "website": "x"}),
+    ("/api/v1/newsletter/subscribe/", {"email": "b@example.com", "consent": True, "website": "x"}),
+])
+def test_a_tripped_spam_trap_leaves_a_clear_message_in_the_server_log(client, caplog, product, url, payload):
+    import json
+    import logging
+
+    payload = payload or {"product": product.slug, "name": "B", "email": "b@example.com",
+                          "phone": "9876543210", "website": "x"}
+    with caplog.at_level(logging.WARNING, logger="apps.common.api"):
+        res = client.post(url, json.dumps(payload), content_type="application/json")
+    assert res.status_code in (201, 202)
+    assert any("Spam trap triggered" in r.message and url in r.message for r in caplog.records), caplog.text
+    assert "b@example.com" not in caplog.text  # no personal data in the log

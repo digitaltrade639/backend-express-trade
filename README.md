@@ -39,3 +39,6 @@ python -m pytest -q tests/enquiries/test_meetings.py::test_instant_request_is_ur
 python -m pytest -q -k "unsubscribe"        # by name
 ```
 `tests/<app>/conftest.py` holds fixtures that only that app needs and may override the shared ones. Tests use `config.settings.test` (in-memory email, no real SMTP, independent of your `.env`). Put a new app's tests in `tests/<app>/test_*.py` with an `__init__.py` in the folder.
+
+## Live Google Meet link
+A visitor who asks for an instant Meet call (or picks Google Meet on a product enquiry without a time) gets a `meeting.token` in the response and polls `GET /api/v1/meetings/<token>/status/` until staff paste the link into the admin's **Meeting desk** (Enquiries > Meeting requests > Meeting desk). No Google API is used. See `docs/development/09-live-meet-link.md` (kept locally) for the frontend contract and the staff guide.

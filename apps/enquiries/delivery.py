@@ -20,6 +20,16 @@ logger = logging.getLogger(__name__)
 SITE = "Express Tradecom"
 
 
+def desk_url():
+    """Absolute URL of the staff Meeting desk, for alert emails."""
+    return f"{settings.API_BASE_URL}/{settings.ADMIN_URL}enquiries/meetingrequest/desk/"
+
+
+def _live_meeting(obj):
+    """The live (visitor-is-waiting) meeting attached to a product enquiry, if any."""
+    return obj.meeting if isinstance(obj, ProductEnquiry) and obj.meeting_id and obj.meeting.is_live else None
+
+
 def _kind(obj):
     # Imported lazily: careers depends on enquiries, not the other way round.
     from apps.careers.models import CareerApplication
@@ -38,7 +48,15 @@ def _kind(obj):
 def _team_message(obj, kind):
     lines = [f"Name: {obj.name}", f"Email: {obj.email}", f"Phone: {obj.phone or '-'}"]
     if kind == "product":
-        subject = f"[Enquiry] {obj.product_name} - {obj.name}"
+        live = _live_meeting(obj)
+        subject = (f"[URGENT] Meet now: {obj.product_name} - {obj.name}" if live
+                   else f"[Enquiry] {obj.product_name} - {obj.name}")
+        if live:
+            lines += [
+                "THE VISITOR IS WAITING ON THE WEBSITE FOR A GOOGLE MEET LINK.",
+                f"Open the Meeting desk, create a Meet link in your Google account and paste it there: {desk_url()}",
+                "",
+            ]
         lines += [
             f"Product: {obj.product_name}",
             f"Preferred contact: {obj.get_preferred_contact_display()}",
@@ -56,9 +74,13 @@ def _team_message(obj, kind):
             f"Preferred time: {obj.preferred_at:%d %b %Y %H:%M %Z}" if obj.preferred_at else "Preferred time: NOW",
             f"Visitor type: {obj.get_visitor_type_display() or '-'}",
             "",
-            "Action: create a Google Meet link in your Google account and paste it into this request "
-            "in the admin; saving it emails the link to the visitor.",
         ]
+        if obj.is_live:  # the visitor's page is waiting for the link right now
+            lines += ["THE VISITOR IS WAITING ON THE WEBSITE FOR THE LINK.",
+                      f"Open the Meeting desk, create a Meet link in your Google account and paste it there: {desk_url()}"]
+        else:
+            lines += ["Action: create a Google Meet link in your Google account and paste it into this request "
+                      "in the admin; saving it emails the link to the visitor."]
     else:
         subject = f"[Career] Application from {obj.name}"
     lines += ["", "Message:", obj.message or "-", "", f"Received: {obj.created_at:%d %b %Y %H:%M %Z}"]
@@ -87,6 +109,9 @@ def _visitor_message(obj, kind):
             f"Hello {obj.name},\n\nThank you for contacting {SITE}{about}. "
             "Our team will get back to you shortly.\n"
         )
+        if _live_meeting(obj):
+            body += ("\nYou asked for a Google Meet call. The link will appear on the website page you are on "
+                     "as soon as our team is ready, and we will email it to you too.\n")
     return subject, body + f"\nRegards,\n{SITE}"
 
 
@@ -116,7 +141,7 @@ def deliver(obj_or_model, pk=None):
                     attachments.append((name, fh.read(), mime))
             send_email(subject, body, _recipients(setting, kind), reply_to=obj.email,
                        attachments=attachments,
-                       urgent=kind == "meeting" and obj.meeting_type == "instant")
+                       urgent=(kind == "meeting" and obj.meeting_type == "instant") or bool(_live_meeting(obj)))
             updates["team_notified_at"] = timezone.now()
         except Exception as exc:
             logger.exception("Team notification failed for %s %s", kind, pk)
@@ -161,5 +186,7 @@ def deliver_meet_link(pk):
             link_attempts=obj.link_attempts + 1, link_error=str(exc)[:1000])
         return
     # Only mark sent if staff did not change the link while we were sending.
-    MeetingRequest.objects.filter(pk=pk, meet_link=link).update(
+    updated = MeetingRequest.objects.filter(pk=pk, meet_link=link).update(
         link_sent_at=timezone.now(), link_error="", status=MeetingRequest.MeetingStatus.LINK_SHARED)
+    if updated:  # update() skips save(), so move the linked product enquiry to "contacted" here
+        MeetingRequest.objects.get(pk=pk).sync_enquiry_status()

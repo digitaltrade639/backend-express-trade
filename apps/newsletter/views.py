@@ -5,7 +5,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
-from apps.common.api import DetailSerializer, PublicAPIMixin
+from apps.common.api import DetailSerializer, PublicAPIMixin, log_honeypot
 from apps.common.background import run_in_background
 
 from .models import Subscriber
@@ -29,6 +29,7 @@ class SubscribeView(PublicAPIMixin, APIView):
         serializer = SubscribeSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         if serializer.validated_data.get("website"):  # honeypot
+            log_honeypot(request)
             return Response(SUBSCRIBE_MESSAGE, status=status.HTTP_202_ACCEPTED)
         with transaction.atomic():
             sub = request_subscription(serializer.validated_data["email"])

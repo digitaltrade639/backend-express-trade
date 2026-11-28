@@ -1,11 +1,32 @@
+from django import forms
+from django.conf import settings
 from django.contrib import admin, messages
-from django.db import transaction
+from django.core.exceptions import ObjectDoesNotExist, PermissionDenied, ValidationError
+from django.http import HttpResponseNotAllowed, JsonResponse
+from django.template.response import TemplateResponse
+from django.urls import path, reverse
+from django.utils import timezone
 from django.utils.html import format_html
-
-from apps.common.background import run_in_background
+from django.views.decorators.cache import never_cache
 
 from .delivery import deliver, deliver_meet_link
 from .models import ContactEnquiry, MeetingRequest, ProductEnquiry
+from .services import (
+    ClaimConflict,
+    LinkNotShared,
+    NotYourClaim,
+    apply_link_change,
+    claim_is_active,
+    claim_meeting,
+    claim_state,
+    complete_meeting,
+    desk_queryset,
+    desk_scheduled_queryset,
+    queue_link_email,
+    release_meeting,
+    set_meet_link,
+    staff_name,
+)
 
 
 class DeliveryAdminMixin:
@@ -50,7 +71,13 @@ class DeliveryAdminMixin:
 @admin.register(ProductEnquiry)
 class ProductEnquiryAdmin(DeliveryAdminMixin, admin.ModelAdmin):
     list_display = ("created_at", "name", "product_name", "phone", "preferred_contact",
-                    "visitor_type", "status", "email_state")
+                    "visitor_type", "status", "meeting_state", "email_state")
+    list_select_related = ("meeting",)
+
+    @admin.display(description="Meeting")
+    def meeting_state(self, obj):
+        """The Google Meet request created from this enquiry, if any (its status drives this one)."""
+        return obj.meeting.get_status_display() if obj.meeting_id else "-"
     list_filter = (*DeliveryAdminMixin.list_filter, "preferred_contact", "visitor_type")
     search_fields = ("name", "email", "phone", "product_name")
 
@@ -69,25 +96,95 @@ class ContactEnquiryAdmin(DeliveryAdminMixin, admin.ModelAdmin):
         return obj.delivery_complete
 
 
+class MeetingAdminForm(forms.ModelForm):
+    """Guards against two staff members silently overwriting each other."""
+
+    # When the page was loaded. If somebody saved the request since, saving would overwrite their
+    # change without them knowing, so we stop and ask the person to reload.
+    loaded_at = forms.CharField(required=False, widget=forms.HiddenInput)
+    request_user = None  # set per request by MeetingRequestAdmin.get_form
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.pk:
+            self.initial["loaded_at"] = self.instance.updated_at.isoformat()
+
+    def clean_meet_link(self):
+        link = self.cleaned_data.get("meet_link", "")
+        m = self.instance
+        if m.pk and link != m.meet_link and claim_is_active(m) and m.assigned_to_id != self.request_user.pk:
+            raise forms.ValidationError(
+                f"{staff_name(m.assigned_to)} is handling this request. Ask them to release it, or use "
+                "Take over on the Meeting desk, before changing the link.")
+        return link
+
+    def clean(self):
+        data = super().clean()
+        loaded = (data or {}).get("loaded_at")
+        if self.instance.pk and loaded and loaded != self.instance.updated_at.isoformat():
+            raise forms.ValidationError(
+                "This request was changed by someone else after you opened it, so your changes were not "
+                "saved. Reload the page to see their changes, then edit again.")
+        return data
+
+
+class AssignmentFilter(admin.SimpleListFilter):
+    """Who is handling the request: me, nobody, or somebody else."""
+
+    title = "handled by"
+    parameter_name = "handler"
+
+    def lookups(self, request, model_admin):
+        return [("me", "Me"), ("none", "Nobody yet"), ("others", "Someone else")]
+
+    def queryset(self, request, queryset):
+        if self.value() == "me":
+            return queryset.filter(assigned_to=request.user)
+        if self.value() == "none":
+            return queryset.filter(assigned_to__isnull=True)
+        if self.value() == "others":
+            return queryset.filter(assigned_to__isnull=False).exclude(assigned_to=request.user)
+        return queryset
+
+
 @admin.register(MeetingRequest)
 class MeetingRequestAdmin(DeliveryAdminMixin, admin.ModelAdmin):
-    list_display = ("created_at", "meeting_type", "name", "phone", "preferred_at", "status",
-                    "link_state", "email_state")
-    list_filter = ("status", "meeting_type", "created_at")
+    list_display = ("created_at", "meeting_type", "live_state", "name", "phone", "preferred_at", "status",
+                    "handled_by", "link_state", "email_state")
+    change_list_template = "admin/enquiries/meetingrequest/change_list.html"  # adds the Meeting desk button
+    list_filter = ("status", "meeting_type", AssignmentFilter, "created_at")
     search_fields = ("name", "email", "phone", "message")
     editable_fields = {"status", "notes", "meet_link"}
-    actions = ["resend_notifications", "resend_meet_link"]
+    actions = ["claim_for_me", "mark_completed", "mark_cancelled", "resend_notifications", "resend_meet_link"]
+    list_select_related = ("assigned_to",)
 
     @admin.display(description="Link emailed", boolean=True)
     def link_state(self, obj):
         return bool(obj.link_sent_at)
+
+    @admin.display(description="Live", boolean=True)
+    def live_state(self, obj):
+        return obj.is_live
+
+    @admin.display(description="Handled by", ordering="assigned_to")
+    def handled_by(self, obj):
+        return staff_name(obj.assigned_to) or "-"
+
+    # ---- safe editing: no silent overwrites between staff ---------------------------------------
+    form = MeetingAdminForm
+
+    def get_form(self, request, obj=None, **kwargs):
+        form = super().get_form(request, obj, **kwargs)
+        return type("MeetingForm", (form,), {"request_user": request.user})  # per request: never shared
 
     @admin.display(description="Emails", boolean=True)
     def email_state(self, obj):
         return obj.delivery_complete
 
     def get_readonly_fields(self, request, obj=None):
-        return [*super().get_readonly_fields(request, obj), "whatsapp_link"]
+        # public_token is the visitor's secret poll id: staff never need to see it.
+        fields = [f for f in super().get_readonly_fields(request, obj) if f != "public_token"]
+        return [*fields, "whatsapp_link"]
 
     @admin.display(description="Share by WhatsApp")
     def whatsapp_link(self, obj):
@@ -98,15 +195,197 @@ class MeetingRequestAdmin(DeliveryAdminMixin, admin.ModelAdmin):
 
     def save_model(self, request, obj, form, change):
         if change and "meet_link" in form.changed_data:
-            obj.link_sent_at = None  # a new/changed link must be emailed again
-            obj.link_attempts = 0
-            obj.link_error = ""
-            if not obj.meet_link and obj.status == MeetingRequest.MeetingStatus.LINK_SHARED:
-                obj.status = MeetingRequest.MeetingStatus.NEW
+            apply_link_change(obj)  # a new/changed link must be emailed again (same rules as the desk)
+            if obj.meet_link and not claim_is_active(obj):  # whoever provides the link is handling it
+                obj.assigned_to, obj.assigned_at = request.user, timezone.now()
         super().save_model(request, obj, form, change)
-        if obj.link_pending:
-            transaction.on_commit(lambda: run_in_background(deliver_meet_link, obj.pk))
+        if queue_link_email(obj):
             self.message_user(request, "The Meet link is being emailed to the visitor.", messages.SUCCESS)
+
+    # ---- Meeting desk: a live screen for staff -------------------------------------------------
+    def get_urls(self):
+        wrap = self.admin_site.admin_view  # login + staff check + CSRF
+        custom = [
+            path("desk/", wrap(never_cache(self.desk_view)), name="enquiries_meetingrequest_desk"),
+            path("desk/data/", wrap(never_cache(self.desk_data)), name="enquiries_meetingrequest_desk_data"),
+            path("desk/<int:pk>/link/", wrap(self.desk_set_link), name="enquiries_meetingrequest_desk_link"),
+            path("desk/<int:pk>/claim/", wrap(self.desk_claim), name="enquiries_meetingrequest_desk_claim"),
+            path("desk/<int:pk>/release/", wrap(self.desk_release), name="enquiries_meetingrequest_desk_release"),
+            path("desk/<int:pk>/complete/", wrap(self.desk_complete), name="enquiries_meetingrequest_desk_complete"),
+        ]
+        return custom + super().get_urls()  # before the catch-all "<id>/change/" patterns
+
+    def desk_view(self, request):
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+        link_url = reverse("admin:enquiries_meetingrequest_desk_link", args=[0]).replace("/0/link/", "/__ID__/link/")
+        context = {
+            **self.admin_site.each_context(request),
+            "opts": self.model._meta,
+            "title": "Meeting desk",
+            "can_paste": self.has_change_permission(request),
+            "data_url": reverse("admin:enquiries_meetingrequest_desk_data"),
+            "link_url": link_url,
+            "claim_url": link_url.replace("/link/", "/claim/"),
+            "release_url": link_url.replace("/link/", "/release/"),
+            "complete_url": link_url.replace("/link/", "/complete/"),
+            "poll_seconds": settings.MEETING_DESK_POLL_SECONDS,
+            "claim_minutes": max(1, round(settings.MEETING_CLAIM_SECONDS / 60)),
+        }
+        return TemplateResponse(request, "admin/enquiries/meetingrequest/desk.html", context)
+
+    def _desk_item(self, m, kind, request, now):
+        try:
+            product = m.product_enquiry.product_name
+        except ObjectDoesNotExist:
+            product = None
+        message = m.message
+        if product and message.startswith(f"Product enquiry: {product}"):
+            # The meeting's message starts with an auto-generated product line; the desk already shows the product.
+            message = message.split("\n", 1)[1].strip() if "\n" in message else ""
+        state = claim_state(m, request.user, now)
+        return {
+            "id": m.pk, "kind": kind, "status": m.status, "name": m.name, "phone": m.phone, "email": m.email, "product": product,
+            "visitor_type": m.get_visitor_type_display(), "message": message,
+            "created_at": m.created_at.isoformat(),
+            "preferred_at": m.preferred_at.isoformat() if m.preferred_at else None,
+            "meet_link": m.meet_link, "link_emailed": bool(m.link_sent_at),
+            "claim": {
+                "state": state,  # none | mine | other
+                "holder": staff_name(m.assigned_to) if state != "none" or m.meet_link else "",
+                "seconds_ago": int((now - m.assigned_at).total_seconds()) if m.assigned_at else None,
+            },
+            "admin_url": reverse("admin:enquiries_meetingrequest_change", args=[m.pk]),
+        }
+
+    def desk_data(self, request):
+        """JSON polled by the desk page: live requests waiting for a link, recently handled ones,
+        and the scheduled requests the team still has to confirm."""
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+        now = timezone.now()
+        items = [self._desk_item(m, "live", request, now) for m in desk_queryset(now)]
+        items += [self._desk_item(m, "scheduled", request, now) for m in desk_scheduled_queryset()]
+        return JsonResponse({"server_time": now.isoformat(), "poll_seconds": settings.MEETING_DESK_POLL_SECONDS,
+                             "claim_seconds": settings.MEETING_CLAIM_SECONDS, "me": request.user.pk,
+                             "items": items})
+
+    def _conflict(self, exc):
+        return JsonResponse({"error": f"{exc.holder} is handling this request. Use Take over if you need to step in.",
+                             "holder": exc.holder, "seconds_ago": exc.seconds_ago}, status=409)
+
+    def desk_set_link(self, request, pk):
+        """Staff pasted a Meet link for a waiting visitor. Same rules as the normal admin form;
+        pasting claims the request for the staff member unless someone else is handling it."""
+        if request.method != "POST":
+            return HttpResponseNotAllowed(["POST"])
+        if not self.has_change_permission(request):
+            raise PermissionDenied
+        try:
+            meeting, changed = set_meet_link(pk, request.POST.get("link", ""), user=request.user)
+        except ValidationError as exc:
+            return JsonResponse({"error": exc.messages[0]}, status=400)
+        except ClaimConflict as exc:
+            return self._conflict(exc)
+        except MeetingRequest.DoesNotExist:
+            return JsonResponse({"error": "This request no longer exists."}, status=404)
+        if changed:
+            self.log_change(request, meeting, "Meeting desk: Google Meet link pasted")
+        return JsonResponse({"ok": True, "id": meeting.pk, "changed": changed})
+
+    def desk_claim(self, request, pk):
+        """'I'll handle this' (first click wins) or, with take_over=1, step in for someone else."""
+        if request.method != "POST":
+            return HttpResponseNotAllowed(["POST"])
+        if not self.has_change_permission(request):
+            raise PermissionDenied
+        try:
+            meeting, outcome = claim_meeting(pk, request.user, take_over=request.POST.get("take_over") == "1")
+        except ClaimConflict as exc:
+            return self._conflict(exc)
+        except MeetingRequest.DoesNotExist:
+            return JsonResponse({"error": "This request no longer exists."}, status=404)
+        if outcome == "took_over":
+            self.log_change(request, meeting, f"Meeting desk: took over from {staff_name(meeting.previous_holder)}")
+        elif outcome == "claimed":
+            self.log_change(request, meeting, "Meeting desk: claimed")
+        return JsonResponse({"ok": True, "id": meeting.pk, "outcome": outcome,
+                             "holder": staff_name(request.user)})
+
+    def desk_complete(self, request, pk):
+        """The call is over. Closes the request and the product enquiry it came from."""
+        if request.method != "POST":
+            return HttpResponseNotAllowed(["POST"])
+        if not self.has_change_permission(request):
+            raise PermissionDenied
+        try:
+            meeting, changed = complete_meeting(pk, request.user)
+        except ClaimConflict as exc:
+            return JsonResponse({"error": f"{exc.holder} is handling this request. Use Take over before "
+                                          "marking it completed.", "holder": exc.holder,
+                                 "seconds_ago": exc.seconds_ago}, status=409)
+        except LinkNotShared as exc:
+            return JsonResponse({"error": str(exc)}, status=400)
+        except MeetingRequest.DoesNotExist:
+            return JsonResponse({"error": "This request no longer exists."}, status=404)
+        if changed:
+            self.log_change(request, meeting, "Meeting desk: marked completed")
+        return JsonResponse({"ok": True, "id": meeting.pk, "changed": changed})
+
+    def desk_release(self, request, pk):
+        """Give the request back so someone else can pick it up."""
+        if request.method != "POST":
+            return HttpResponseNotAllowed(["POST"])
+        if not self.has_change_permission(request):
+            raise PermissionDenied
+        try:
+            meeting = release_meeting(pk, request.user)
+        except NotYourClaim as exc:
+            return JsonResponse({"error": str(exc)}, status=409)
+        except MeetingRequest.DoesNotExist:
+            return JsonResponse({"error": "This request no longer exists."}, status=404)
+        self.log_change(request, meeting, "Meeting desk: released")
+        return JsonResponse({"ok": True, "id": meeting.pk})
+
+    @admin.action(description="Mark as completed (also closes the linked enquiries)")
+    def mark_completed(self, request, queryset):
+        ready = queryset.exclude(meet_link="")  # same rule as the desk: the link must have been shared
+        skipped = [m.name for m in queryset.filter(meet_link="")]
+        count = self._set_status(ready, MeetingRequest.MeetingStatus.COMPLETED)
+        self.message_user(request, f"Marked {count} meeting(s) completed. Linked product enquiries were closed.")
+        if skipped:
+            self.message_user(request, "Skipped because no Meet link was shared yet: " + ", ".join(skipped),
+                              messages.WARNING)
+
+    @admin.action(description="Mark as cancelled")
+    def mark_cancelled(self, request, queryset):
+        count = self._set_status(queryset, MeetingRequest.MeetingStatus.CANCELLED)
+        self.message_user(request, f"Marked {count} meeting(s) cancelled.")
+
+    @staticmethod
+    def _set_status(queryset, status):
+        count = 0
+        for meeting in queryset:  # one by one (not update()) so the linked enquiry follows
+            if meeting.status != status:
+                meeting.status = status
+                meeting.save(update_fields=["status", "updated_at"])
+                count += 1
+        return count
+
+    @admin.action(description="I'll handle the selected requests")
+    def claim_for_me(self, request, queryset):
+        claimed, skipped = 0, []
+        for m in queryset:
+            try:
+                claim_meeting(m.pk, request.user)
+                claimed += 1
+            except ClaimConflict as exc:
+                skipped.append(f"{m.name} ({exc.holder})")
+        if claimed:
+            self.message_user(request, f"You are now handling {claimed} request(s).", messages.SUCCESS)
+        if skipped:
+            self.message_user(request, "Already being handled by someone else, left alone: " + ", ".join(skipped),
+                              messages.WARNING)
 
     @admin.action(description="Resend the Meet link email")
     def resend_meet_link(self, request, queryset):
