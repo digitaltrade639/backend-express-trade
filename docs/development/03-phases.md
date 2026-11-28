@@ -33,11 +33,14 @@
 - [ ] Add the retry command to cron on the VPS (see `05-deployment-hostinger.md`)
 - [ ] Admin role rules (viewer vs editor) are not enforced beyond Django's permissions; decide with open question 9
 
-## Phase 4: Google Meet (manual link, no Google API)
-- [ ] Scheduled request: store, notify team, team confirms and the link is delivered by email or WhatsApp
-- [ ] Instant request: store and notify the team immediately (high-priority email)
-- [ ] Admin: staff paste a self-generated Meet link into the request; saving it emails the link to the visitor (WhatsApp share link shown in admin)
-- [ ] Failure handling and retries, plus a manual fallback in admin
+## Phase 4: Google Meet, manual link, no Google API (done)
+- [x] `POST /api/v1/meetings/scheduled/` (preferred date and time required, in the future, within 90 days) and `POST /api/v1/meetings/instant/` (no time). Same throttle, honeypot and validation as the other forms; the type, status and link can never be set by the visitor
+- [x] Team notification on every request; **instant requests are sent as `[URGENT]` with high-priority headers**. The visitor gets an acknowledgement
+- [x] Admin: staff create a Meet link in their own Google account and paste it into the request. Only `https://meet.google.com/xxx-xxxx-xxx` links are accepted. Saving emails the link to the visitor, sets the status to "Link shared" and shows a WhatsApp share link with the link prefilled
+- [x] Changing the link re-sends it; saving other fields does not. Clearing the link resets the status. "Resend the Meet link email" action
+- [x] Failures are recorded on the row and `retry_failed_deliveries` retries both the request notification and the link email
+- [ ] Decide who watches instant requests and how quickly (open question 7); consider a phone or WhatsApp alert for the team if email is too slow
+- [ ] Set `DEFAULT_COUNTRY_CODE` if the client's visitors are not mainly in India (used to build WhatsApp links from 10-digit numbers; default 91)
 
 ## Phase 5: Newsletter
 - [ ] Subscriber model, consent, unsubscribe token

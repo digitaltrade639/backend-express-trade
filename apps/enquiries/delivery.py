@@ -13,7 +13,7 @@ from django.utils import timezone
 from apps.common.email import send_email
 from apps.content.models import SiteSetting
 
-from .models import ContactEnquiry, ProductEnquiry
+from .models import ContactEnquiry, MeetingRequest, ProductEnquiry
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +28,8 @@ def _kind(obj):
         return "product"
     if isinstance(obj, ContactEnquiry):
         return "contact"
+    if isinstance(obj, MeetingRequest):
+        return "meeting"
     if isinstance(obj, CareerApplication):
         return "career"
     raise TypeError(type(obj))
@@ -45,6 +47,18 @@ def _team_message(obj, kind):
         ]
     elif kind == "contact":
         subject = f"[Contact] New message from {obj.name}"
+    elif kind == "meeting":
+        instant = obj.meeting_type == "instant"
+        subject = (f"[URGENT] Instant meeting request - {obj.name}" if instant
+                   else f"[Meeting] Scheduled meeting request - {obj.name}")
+        lines += [
+            f"Type: {obj.get_meeting_type_display()}",
+            f"Preferred time: {obj.preferred_at:%d %b %Y %H:%M %Z}" if obj.preferred_at else "Preferred time: NOW",
+            f"Visitor type: {obj.get_visitor_type_display() or '-'}",
+            "",
+            "Action: create a Google Meet link in your Google account and paste it into this request "
+            "in the admin; saving it emails the link to the visitor.",
+        ]
     else:
         subject = f"[Career] Application from {obj.name}"
     lines += ["", "Message:", obj.message or "-", "", f"Received: {obj.created_at:%d %b %Y %H:%M %Z}"]
@@ -52,7 +66,15 @@ def _team_message(obj, kind):
 
 
 def _visitor_message(obj, kind):
-    if kind == "career":
+    if kind == "meeting":
+        subject = f"{SITE}: we received your meeting request"
+        when = (f"for {obj.preferred_at:%d %b %Y at %H:%M %Z}" if obj.preferred_at
+                else "- our team will respond as soon as possible")
+        body = (
+            f"Hello {obj.name},\n\nThank you. We have received your Google Meet request {when}. "
+            "We will send you the meeting link by email or WhatsApp.\n"
+        )
+    elif kind == "career":
         subject = f"{SITE}: we received your application"
         body = (
             f"Hello {obj.name},\n\nThank you for your interest in working with {SITE}. "
@@ -93,7 +115,8 @@ def deliver(obj_or_model, pk=None):
                     mime = mimetypes.guess_type(obj.resume.name)[0] or "application/octet-stream"
                     attachments.append((name, fh.read(), mime))
             send_email(subject, body, _recipients(setting, kind), reply_to=obj.email,
-                       attachments=attachments)
+                       attachments=attachments,
+                       urgent=kind == "meeting" and obj.meeting_type == "instant")
             updates["team_notified_at"] = timezone.now()
         except Exception as exc:
             logger.exception("Team notification failed for %s %s", kind, pk)
@@ -116,3 +139,27 @@ def deliver(obj_or_model, pk=None):
 
 def max_attempts():
     return settings.DELIVERY_MAX_ATTEMPTS
+
+
+def deliver_meet_link(pk):
+    """Email the pasted Meet link to the visitor. Safe to call repeatedly; only sends once."""
+    obj = MeetingRequest.objects.filter(pk=pk).first()
+    if obj is None or not obj.link_pending:
+        return
+    when = f"Scheduled time: {obj.preferred_at:%d %b %Y %H:%M %Z}\n" if obj.preferred_at else ""
+    body = (
+        f"Hello {obj.name},\n\nYour Google Meet link with {SITE}:\n\n{obj.meet_link}\n\n{when}"
+        "Open the link at the meeting time to join. No sign-up is needed.\n"
+        f"\nRegards,\n{SITE}"
+    )
+    link = obj.meet_link
+    try:
+        send_email(f"{SITE}: your Google Meet link", body, [obj.email], urgent=obj.meeting_type == "instant")
+    except Exception as exc:
+        logger.exception("Meet link email failed for meeting %s", pk)
+        MeetingRequest.objects.filter(pk=pk).update(
+            link_attempts=obj.link_attempts + 1, link_error=str(exc)[:1000])
+        return
+    # Only mark sent if staff did not change the link while we were sending.
+    MeetingRequest.objects.filter(pk=pk, meet_link=link).update(
+        link_sent_at=timezone.now(), link_error="", status=MeetingRequest.MeetingStatus.LINK_SHARED)

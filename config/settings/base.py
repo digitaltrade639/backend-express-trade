@@ -107,6 +107,10 @@ CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"
 DELIVERY_MAX_ATTEMPTS = env.int("DELIVERY_MAX_ATTEMPTS", default=5)
 RESUME_MAX_BYTES = 5 * 1024 * 1024
 
+# Used to build WhatsApp links when a visitor gives a 10-digit local number
+DEFAULT_COUNTRY_CODE = env("DEFAULT_COUNTRY_CODE", default="91")
+MEETING_MAX_DAYS_AHEAD = 90
+
 SPECTACULAR_SETTINGS = {
     "TITLE": "Express Tradecom API",
     "VERSION": "0.1.0",
