@@ -7,3 +7,7 @@ staticfiles/
 .ruff_cache/
 *.sqlite3
 private_media/
+.cache/
+
+# Project documents (client PDFs and planning docs): kept locally, not in the repository
+docs/
