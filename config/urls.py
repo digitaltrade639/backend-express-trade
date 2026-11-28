@@ -18,6 +18,8 @@ urlpatterns = [
     path("api/v1/", include("apps.catalog.urls")),
     path("api/v1/", include("apps.content.urls")),
     path("api/v1/", include("apps.visitors.urls")),
+    path("api/v1/", include("apps.enquiries.urls")),
+    path("api/v1/", include("apps.careers.urls")),
     # more app routers are added per phase under api/v1/
 ]
 if settings.DEBUG:

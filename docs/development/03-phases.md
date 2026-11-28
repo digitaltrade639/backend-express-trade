@@ -23,11 +23,15 @@
 - [x] Visitor types: `GET /api/v1/visitor-types/` (enquiry endpoints will accept the value in Phase 3)
 - [ ] Enter real content in admin: banners, About and Ambiance pages, WhatsApp number and email
 
-## Phase 3: Enquiries, contact and careers
-- [ ] ProductEnquiry and ContactEnquiry APIs, with spam protection and throttling
-- [ ] Email notification to the recipient and a confirmation to the visitor
-- [ ] Admin enquiry list with product context, status and notes
-- [ ] Career application API, resume validation, private local storage (not publicly served), admin download view
+## Phase 3: Enquiries, contact and careers (done)
+- [x] `POST /api/v1/enquiries/product/` and `POST /api/v1/enquiries/contact/`: throttled (10/hour per IP), honeypot field `website`, validation (phone, future callback time, visitor type, published product only)
+- [x] `POST /api/v1/careers/apply/` (multipart): resume must be PDF/DOC/DOCX, max 5 MB, content signature checked; stored outside the public media path under a random name
+- [x] Emails: team notification (reply-to the visitor; resume attached for careers) and a visitor confirmation. Recipients come from site settings (enquiry, career, with fallbacks)
+- [x] Saved first, emailed in a background thread; each email's outcome is recorded on the row. `python manage.py retry_failed_deliveries` finishes anything unsent (max 5 attempts)
+- [x] Admin: enquiry and application lists, status and notes editable, submitted data read-only, delivery state shown, "resend" action, staff-only resume download
+- [ ] Set the real recipient emails in admin (Site settings) and a Hostinger SMTP mailbox in `.env`
+- [ ] Add the retry command to cron on the VPS (see `05-deployment-hostinger.md`)
+- [ ] Admin role rules (viewer vs editor) are not enforced beyond Django's permissions; decide with open question 9
 
 ## Phase 4: Google Meet (manual link, no Google API)
 - [ ] Scheduled request: store, notify team, team confirms and the link is delivered by email or WhatsApp

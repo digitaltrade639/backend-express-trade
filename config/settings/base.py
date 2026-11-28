@@ -93,8 +93,19 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,
     "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.AnonRateThrottle"],
-    "DEFAULT_THROTTLE_RATES": {"anon": "120/min"},
+    "DEFAULT_THROTTLE_RATES": {"anon": "120/min", "forms": "10/hour"},
+    # Behind nginx every request comes from the proxy; set NUM_PROXIES=1 in production
+    # so throttling uses the real client IP from X-Forwarded-For.
+    "NUM_PROXIES": env.int("NUM_PROXIES", default=None),
 }
+
+# Throttle state lives in per-process memory, so with N gunicorn workers the effective
+# limit is up to N times the configured rate. Acceptable for this site's volume.
+CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+
+# Max retries for failed enquiry/application emails (see retry_failed_deliveries)
+DELIVERY_MAX_ATTEMPTS = env.int("DELIVERY_MAX_ATTEMPTS", default=5)
+RESUME_MAX_BYTES = 5 * 1024 * 1024
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "Express Tradecom API",

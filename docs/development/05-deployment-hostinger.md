@@ -22,6 +22,13 @@ No Redis or worker process. Background work uses threads (`apps/common/backgroun
 8. `python manage.py createsuperuser` with `DJANGO_SETTINGS_MODULE=config.settings.prod`.
 9. Allow the `etpl` user to restart the service via sudoers (`systemctl restart etpl` only).
 
+## Scheduled job (cron, as user `etpl`)
+Finish any enquiry/application emails that failed or were interrupted by a restart:
+```
+*/10 * * * * cd /srv/etpl/app && set -a && . /srv/etpl/.env && set +a && DJANGO_SETTINGS_MODULE=config.settings.prod /srv/etpl/venv/bin/python manage.py retry_failed_deliveries >> /var/log/etpl-retry.log 2>&1
+```
+Set `NUM_PROXIES=1` in `.env` (already in the example) so form throttling sees real visitor IPs behind nginx. Also create `/srv/etpl/private_media` (resumes) and include it in backups.
+
 ## Every release
 `git pull && deploy/deploy.sh` (installs deps, migrates, collects static, restarts).
 

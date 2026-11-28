@@ -24,13 +24,14 @@ def _get_executor():
     return _executor
 
 
-def _run(func, args, kwargs):
+def _run(func, args, kwargs, in_thread=False):
     try:
         func(*args, **kwargs)
     except Exception:
         logger.exception("Background task %s failed", getattr(func, "__name__", func))
     finally:
-        close_old_connections()  # each thread owns its own DB connection
+        if in_thread:
+            close_old_connections()  # each worker thread owns its own DB connection
 
 
 def run_in_background(func, *args, **kwargs):
@@ -40,6 +41,6 @@ def run_in_background(func, *args, **kwargs):
         if settings.BACKGROUND_TASKS_SYNC:
             _run(func, args, kwargs)
         else:
-            _get_executor().submit(_run, func, args, kwargs)
+            _get_executor().submit(_run, func, args, kwargs, True)
 
     transaction.on_commit(submit)

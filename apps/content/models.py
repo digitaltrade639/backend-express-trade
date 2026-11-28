@@ -103,6 +103,14 @@ class SiteSetting(TimeStampedModel):
     contact_email = models.EmailField(blank=True)
     contact_phone = models.CharField(max_length=20, blank=True)
     address = models.TextField(blank=True)
+    enquiry_recipient_emails = models.TextField(
+        blank=True, help_text="Who receives product/contact enquiries. Comma or newline separated. "
+        "Falls back to the contact email."
+    )
+    career_recipient_emails = models.TextField(
+        blank=True, help_text="Who receives career applications. Comma or newline separated. "
+        "Falls back to the enquiry recipients."
+    )
     ambiance_url = models.CharField(
         max_length=300, blank=True, default="/ambiance",
         help_text="Where the Ambiance link points (a page path, or a subdomain URL).",
@@ -125,6 +133,16 @@ class SiteSetting(TimeStampedModel):
 
     def delete(self, *args, **kwargs):
         pass  # the settings row is never deleted
+
+    @staticmethod
+    def _split(value):
+        return [e.strip() for e in value.replace("\n", ",").split(",") if e.strip()]
+
+    def enquiry_recipients(self):
+        return self._split(self.enquiry_recipient_emails) or self._split(self.contact_email)
+
+    def career_recipients(self):
+        return self._split(self.career_recipient_emails) or self.enquiry_recipients()
 
     @classmethod
     def load(cls):

@@ -1,0 +1,118 @@
+"""Send the team notification and visitor confirmation for a saved submission.
+
+Idempotent: each email has its own timestamp, so calling `deliver` again (from the
+retry command, or the admin "resend" action) only sends what is still missing.
+Uses queryset.update() so staff edits to status/notes are never overwritten.
+"""
+import logging
+import mimetypes
+
+from django.conf import settings
+from django.utils import timezone
+
+from apps.common.email import send_email
+from apps.content.models import SiteSetting
+
+from .models import ContactEnquiry, ProductEnquiry
+
+logger = logging.getLogger(__name__)
+
+SITE = "Express Tradecom"
+
+
+def _kind(obj):
+    # Imported lazily: careers depends on enquiries, not the other way round.
+    from apps.careers.models import CareerApplication
+
+    if isinstance(obj, ProductEnquiry):
+        return "product"
+    if isinstance(obj, ContactEnquiry):
+        return "contact"
+    if isinstance(obj, CareerApplication):
+        return "career"
+    raise TypeError(type(obj))
+
+
+def _team_message(obj, kind):
+    lines = [f"Name: {obj.name}", f"Email: {obj.email}", f"Phone: {obj.phone or '-'}"]
+    if kind == "product":
+        subject = f"[Enquiry] {obj.product_name} - {obj.name}"
+        lines += [
+            f"Product: {obj.product_name}",
+            f"Preferred contact: {obj.get_preferred_contact_display()}",
+            f"Preferred callback/meeting: {obj.callback_at:%d %b %Y %H:%M %Z}" if obj.callback_at else "",
+            f"Visitor type: {obj.get_visitor_type_display() or '-'}",
+        ]
+    elif kind == "contact":
+        subject = f"[Contact] New message from {obj.name}"
+    else:
+        subject = f"[Career] Application from {obj.name}"
+    lines += ["", "Message:", obj.message or "-", "", f"Received: {obj.created_at:%d %b %Y %H:%M %Z}"]
+    return subject, "\n".join(line for line in lines if line is not None)
+
+
+def _visitor_message(obj, kind):
+    if kind == "career":
+        subject = f"{SITE}: we received your application"
+        body = (
+            f"Hello {obj.name},\n\nThank you for your interest in working with {SITE}. "
+            "We have received your application and will contact you if there is a suitable opening.\n"
+        )
+    else:
+        subject = f"{SITE}: we received your enquiry"
+        about = f" about {obj.product_name}" if kind == "product" else ""
+        body = (
+            f"Hello {obj.name},\n\nThank you for contacting {SITE}{about}. "
+            "Our team will get back to you shortly.\n"
+        )
+    return subject, body + f"\nRegards,\n{SITE}"
+
+
+def _recipients(setting, kind):
+    return setting.career_recipients() if kind == "career" else setting.enquiry_recipients()
+
+
+def deliver(obj_or_model, pk=None):
+    """Accepts an instance, or (model_class, pk) when called from a background thread."""
+    model = obj_or_model if pk is not None else type(obj_or_model)
+    pk = pk if pk is not None else obj_or_model.pk
+    obj = model.objects.filter(pk=pk).first()
+    if obj is None or obj.delivery_complete:
+        return
+    kind = _kind(obj)
+    setting = SiteSetting.load()
+    updates, errors = {}, []
+
+    if not obj.team_notified_at:
+        try:
+            subject, body = _team_message(obj, kind)
+            attachments = []
+            if kind == "career" and obj.resume:
+                with obj.resume.open("rb") as fh:
+                    name = f"resume-{obj.name}{obj.resume.name[obj.resume.name.rfind('.'):]}"
+                    mime = mimetypes.guess_type(obj.resume.name)[0] or "application/octet-stream"
+                    attachments.append((name, fh.read(), mime))
+            send_email(subject, body, _recipients(setting, kind), reply_to=obj.email,
+                       attachments=attachments)
+            updates["team_notified_at"] = timezone.now()
+        except Exception as exc:
+            logger.exception("Team notification failed for %s %s", kind, pk)
+            errors.append(f"team: {exc}")
+
+    if not obj.visitor_confirmed_at:
+        try:
+            subject, body = _visitor_message(obj, kind)
+            send_email(subject, body, [obj.email])
+            updates["visitor_confirmed_at"] = timezone.now()
+        except Exception as exc:
+            logger.exception("Visitor confirmation failed for %s %s", kind, pk)
+            errors.append(f"visitor: {exc}")
+
+    if errors:
+        updates["delivery_attempts"] = obj.delivery_attempts + 1
+    updates["last_error"] = "; ".join(errors)[:1000]
+    model.objects.filter(pk=pk).update(**updates)
+
+
+def max_attempts():
+    return settings.DELIVERY_MAX_ATTEMPTS
