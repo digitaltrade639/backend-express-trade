@@ -16,6 +16,8 @@ urlpatterns = [
     path("api/v1/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/v1/docs/", SpectacularSwaggerView.as_view(url_name="schema")),
     path("api/v1/", include("apps.catalog.urls")),
+    path("api/v1/", include("apps.content.urls")),
+    path("api/v1/", include("apps.visitors.urls")),
     # more app routers are added per phase under api/v1/
 ]
 if settings.DEBUG:

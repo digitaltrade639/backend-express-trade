@@ -24,7 +24,8 @@ backend-express-trade/
 - **ProductVariant**: product, name, sku (optional), attributes (JSON).
 - **ProductDocument**: product, title, file, type (datasheet, catalogue).
 - **Banner**: title, image_desktop, image_mobile, link_url, order, is_active.
-- **Testimonial**: author, company, text, order (seeded and static).
+- **Testimonial**: author, company, designation, text, order (static; loaded by `import_testimonials`, no admin editing).
+- **Page**: slug, title, subtitle, hero_image, body, redirect_url, is_published, SEO fields (About, Ambiance, other informational pages).
 - **SiteSetting**: key/value singleton (WhatsApp number, contact email, enquiry recipients).
 - **ProductEnquiry**: product (FK, SET_NULL) plus snapshot of product name, name, email, phone, preferred_contact, callback_at, visitor_type, message, status (new/contacted/closed), notes, created_at.
 - **ContactEnquiry**: name, email, phone, message, status, notes.

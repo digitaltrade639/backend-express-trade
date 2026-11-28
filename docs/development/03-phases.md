@@ -14,10 +14,14 @@
 - [x] Commands: `seed_categories`, `import_products <csv>` (bulk load; images and PDFs attached in admin)
 - [ ] Load the client's real products (up to 10 per category) once materials arrive; confirm the "agreed filters" (open question 4)
 
-## Phase 2: Site content
-- [ ] Banners (4-5 hero slides), SiteSetting (WhatsApp, email), static Testimonials seed
-- [ ] Ambiance vertical: `vertical` flag, Ambiance content and products, redirect/link support
-- [ ] Visitor-type choices exposed; accepted on enquiry endpoints
+## Phase 2: Site content (done)
+- [x] Banners for the hero carousel (desktop and mobile images, optimised to WebP): `GET /api/v1/banners/`
+- [x] SiteSetting singleton (WhatsApp number, email, phone, address, Ambiance link, GA4 id) with ready-made `whatsapp_url` and `mailto_url`: `GET /api/v1/site-settings/`
+- [x] Generic Page model for About, Ambiance and other pages, with SEO fields and an optional `redirect_url` for a subdomain: `GET /api/v1/pages/{slug}/`
+- [x] Ambiance products via `GET /api/v1/products/?vertical=ambiance`
+- [x] Static testimonials loaded with `import_testimonials <json>` (not in admin, per PRD 3.8): `GET /api/v1/testimonials/`
+- [x] Visitor types: `GET /api/v1/visitor-types/` (enquiry endpoints will accept the value in Phase 3)
+- [ ] Enter real content in admin: banners, About and Ambiance pages, WhatsApp number and email
 
 ## Phase 3: Enquiries, contact and careers
 - [ ] ProductEnquiry and ContactEnquiry APIs, with spam protection and throttling
