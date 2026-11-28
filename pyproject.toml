@@ -5,3 +5,4 @@ extend-exclude = ["migrations"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "DJ"]
+ignore = ["E501"]  # line length is advisory

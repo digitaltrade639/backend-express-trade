@@ -1,2 +1,168 @@
+from django.core.exceptions import ValidationError
+from django.db import models
+from django.utils import timezone
+from django.utils.text import slugify
 
-# Create your models here.
+from apps.common.images import optimise_image
+from apps.common.models import TimeStampedModel
+
+
+def _unique_slug(instance, source, field="slug"):
+    base = slugify(source)[:200] or "item"
+    slug, n = base, 2
+    qs = type(instance).objects.exclude(pk=instance.pk)
+    while qs.filter(**{field: slug}).exists():
+        slug, n = f"{base}-{n}", n + 1
+    return slug
+
+
+class Category(TimeStampedModel):
+    """Two levels: category (parent=None) and subcategory."""
+
+    name = models.CharField(max_length=150)
+    slug = models.SlugField(max_length=210, unique=True, blank=True)
+    parent = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="children"
+    )
+    image = models.ImageField(upload_to="categories/", blank=True)
+    description = models.TextField(blank=True)
+    order = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+    seo_title = models.CharField(max_length=70, blank=True)
+    seo_description = models.CharField(max_length=160, blank=True)
+
+    class Meta:
+        verbose_name_plural = "categories"
+        ordering = ["order", "name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["parent", "name"], name="uniq_category_name_per_parent", nulls_distinct=False
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.parent.name} / {self.name}" if self.parent_id else self.name
+
+    def clean(self):
+        if self.parent_id:
+            if self.parent_id == self.pk:
+                raise ValidationError({"parent": "A category cannot be its own parent."})
+            if self.parent.parent_id:
+                raise ValidationError({"parent": "Only two levels are supported (category > subcategory)."})
+            if self.pk and self.children.exists():
+                raise ValidationError({"parent": "This category has subcategories; it cannot become one."})
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = _unique_slug(self, self.name)
+        super().save(*args, **kwargs)
+
+
+class Product(TimeStampedModel):
+    class Vertical(models.TextChoices):
+        MAIN = "main", "Express Tradecom"
+        AMBIANCE = "ambiance", "Ambiance"
+
+    name = models.CharField(max_length=200)
+    slug = models.SlugField(max_length=210, unique=True, blank=True)
+    category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="products")
+    vertical = models.CharField(max_length=10, choices=Vertical.choices, default=Vertical.MAIN)
+    short_description = models.CharField(max_length=300, blank=True)
+    description = models.TextField(blank=True, help_text="Product overview (HTML allowed).")
+    key_features = models.JSONField(default=list, blank=True, help_text="List of short feature strings.")
+    is_featured = models.BooleanField(default=False)
+    is_published = models.BooleanField(default=False)
+    published_at = models.DateTimeField(null=True, blank=True, editable=False)
+    seo_title = models.CharField(max_length=70, blank=True)
+    seo_description = models.CharField(max_length=160, blank=True)
+
+    class Meta:
+        ordering = ["-is_featured", "name"]
+        indexes = [models.Index(fields=["is_published", "vertical", "category"])]
+
+    def __str__(self):
+        return self.name
+
+    def clean(self):
+        if self.category_id and self.category.children.exists():
+            raise ValidationError({"category": "Choose a subcategory (or a category without subcategories)."})
+        if not isinstance(self.key_features, list) or not all(
+            isinstance(x, str) for x in self.key_features
+        ):
+            raise ValidationError({"key_features": "Must be a list of strings."})
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = _unique_slug(self, self.name)
+        if self.is_published and not self.published_at:
+            self.published_at = timezone.now()
+        super().save(*args, **kwargs)
+
+
+class ProductImage(models.Model):
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="images")
+    image = models.ImageField(upload_to="products/")
+    alt = models.CharField(max_length=200, blank=True)
+    order = models.PositiveIntegerField(default=0)
+    is_primary = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-is_primary", "order", "id"]
+
+    def __str__(self):
+        return f"{self.product.name} image {self.pk or 'new'}"
+
+    def save(self, *args, **kwargs):
+        # Optimise only freshly uploaded files (not already-saved ones).
+        if self.image and not self.image._committed:
+            self.image = optimise_image(self.image)
+        if not self.alt and self.product_id:
+            self.alt = self.product.name
+        super().save(*args, **kwargs)
+
+
+class ProductSpec(models.Model):
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="specs")
+    group = models.CharField(max_length=100, blank=True, help_text="e.g. Electrical, Physical")
+    key = models.CharField(max_length=100)
+    value = models.CharField(max_length=300)
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["order", "id"]
+
+    def __str__(self):
+        return f"{self.key}: {self.value}"
+
+
+class ProductVariant(models.Model):
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="variants")
+    name = models.CharField(max_length=150)
+    sku = models.CharField(max_length=60, blank=True)
+    attributes = models.JSONField(default=dict, blank=True, help_text="e.g. {\"wattage\": \"12W\"}")
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["order", "id"]
+
+    def __str__(self):
+        return f"{self.product.name} - {self.name}"
+
+
+class ProductDocument(models.Model):
+    class Type(models.TextChoices):
+        DATASHEET = "datasheet", "Datasheet"
+        CATALOGUE = "catalogue", "Catalogue"
+        OTHER = "other", "Other"
+
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="documents")
+    title = models.CharField(max_length=150)
+    file = models.FileField(upload_to="product_docs/")
+    doc_type = models.CharField(max_length=10, choices=Type.choices, default=Type.DATASHEET)
+
+    def __str__(self):
+        return self.title
+
+    def clean(self):
+        if self.file and not self.file.name.lower().endswith(".pdf"):
+            raise ValidationError({"file": "Only PDF documents are allowed."})

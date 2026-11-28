@@ -6,12 +6,13 @@
 - [x] Docker/compose for local dev (see `05-deployment-hostinger.md` for the server setup)
 - [x] Custom user model and admin roles
 
-## Phase 1: Catalogue core
-- [ ] Models: Category (tree), Product, Image, Spec, Variant, Document
-- [ ] Django admin (or admin API) for product CRUD, publish/unpublish, media upload
-- [ ] Public APIs: category tree, product list with filters and pagination, product detail
-- [ ] Related products, SEO fields, slugs, image processing
-- [ ] Seed command and import tooling: up to 10 products per category from the client PDFs and images
+## Phase 1: Catalogue core (done)
+- [x] Models: Category (2-level tree), Product, Image, Spec, Variant, Document
+- [x] Django admin: product CRUD with inlines, publish/unpublish actions, media upload
+- [x] Public APIs: `GET /api/v1/categories/`, `GET /api/v1/products/` (filters: category, vertical, featured, search; ordering; pagination), `GET /api/v1/products/{slug}/`
+- [x] Related products, SEO fields, auto slugs, image optimisation (WebP, max 1600px)
+- [x] Commands: `seed_categories`, `import_products <csv>` (bulk load; images and PDFs attached in admin)
+- [ ] Load the client's real products (up to 10 per category) once materials arrive; confirm the "agreed filters" (open question 4)
 
 ## Phase 2: Site content
 - [ ] Banners (4-5 hero slides), SiteSetting (WhatsApp, email), static Testimonials seed

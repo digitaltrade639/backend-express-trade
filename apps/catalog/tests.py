@@ -1,2 +1,137 @@
+import io
 
-# Create your tests here.
+import pytest
+from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
+from PIL import Image
+
+from apps.catalog.models import Category, Product, ProductImage
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def tree():
+    lighting = Category.objects.create(name="Lighting")
+    pendant = Category.objects.create(name="Pendant", parent=lighting)
+    fans = Category.objects.create(name="Fans")
+    return lighting, pendant, fans
+
+
+def make_product(category, name="P", **kw):
+    kw.setdefault("is_published", True)
+    return Product.objects.create(name=name, category=category, **kw)
+
+
+def png_upload(size=(3000, 2000)):
+    buf = io.BytesIO()
+    Image.new("RGB", size, "red").save(buf, format="PNG")
+    return SimpleUploadedFile("pic.png", buf.getvalue(), content_type="image/png")
+
+
+def test_slugs_are_unique_and_auto():
+    cat = Category.objects.create(name="Fans")
+    a, b = make_product(cat, "Same Name"), make_product(cat, "Same Name")
+    assert a.slug == "same-name" and b.slug == "same-name-2"
+
+
+def test_only_two_category_levels(tree):
+    _, pendant, _ = tree
+    with pytest.raises(ValidationError):
+        Category(name="Deep", parent=pendant).clean()
+
+
+def test_product_cannot_use_category_with_children(tree):
+    lighting, _, _ = tree
+    with pytest.raises(ValidationError):
+        Product(name="x", category=lighting).clean()
+
+
+def test_published_at_set_on_publish(tree):
+    _, pendant, _ = tree
+    p = make_product(pendant, is_published=False)
+    assert p.published_at is None
+    p.is_published = True
+    p.save()
+    assert p.published_at is not None
+
+
+def test_image_converted_to_webp_and_downscaled(tree, settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path
+    _, pendant, _ = tree
+    img = ProductImage.objects.create(product=make_product(pendant), image=png_upload())
+    assert img.image.name.endswith(".webp")
+    assert max(Image.open(img.image.path).size) == 1600
+    assert img.alt == "P"
+
+
+def test_invalid_image_rejected(tree, settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path
+    _, pendant, _ = tree
+    bad = SimpleUploadedFile("x.png", b"not an image", content_type="image/png")
+    with pytest.raises(ValueError):
+        ProductImage.objects.create(product=make_product(pendant), image=bad)
+
+
+def test_category_tree_api(client, tree):
+    data = client.get("/api/v1/categories/").json()
+    names = {c["name"]: [k["name"] for k in c["children"]] for c in data}
+    assert names == {"Lighting": ["Pendant"], "Fans": []}
+
+
+def test_product_list_hides_unpublished_and_filters(client, tree):
+    lighting, pendant, fans = tree
+    make_product(pendant, "Ring Light", is_featured=True)
+    make_product(fans, "Ceiling Fan")
+    make_product(fans, "Hidden", is_published=False)
+    res = client.get("/api/v1/products/").json()
+    assert res["count"] == 2
+    parent = client.get("/api/v1/products/?category=lighting").json()
+    assert [p["name"] for p in parent["results"]] == ["Ring Light"]
+    sub = client.get("/api/v1/products/?category=pendant").json()
+    assert sub["count"] == 1
+    assert client.get("/api/v1/products/?search=fan").json()["count"] == 1
+    assert client.get("/api/v1/products/?vertical=ambiance").json()["count"] == 0
+
+
+def test_product_detail_and_related(client, tree):
+    _, pendant, _ = tree
+    main = make_product(pendant, "Main")
+    make_product(pendant, "Other")
+    main.specs.create(group="Physical", key="Material", value="Aluminium")
+    main.variants.create(name="12W")
+    data = client.get(f"/api/v1/products/{main.slug}/").json()
+    assert data["specs"][0]["value"] == "Aluminium"
+    assert data["variants"][0]["name"] == "12W"
+    assert [r["name"] for r in data["related_products"]] == ["Other"]
+
+
+def test_unpublished_detail_404(client, tree):
+    _, pendant, _ = tree
+    p = make_product(pendant, is_published=False)
+    assert client.get(f"/api/v1/products/{p.slug}/").status_code == 404
+
+
+def test_list_query_count_is_flat(client, tree, django_assert_max_num_queries):
+    _, pendant, _ = tree
+    for i in range(15):
+        make_product(pendant, f"P{i}")
+    with django_assert_max_num_queries(5):
+        client.get("/api/v1/products/")
+
+
+def test_seed_and_import(tmp_path):
+    call_command("seed_categories")
+    call_command("seed_categories")  # idempotent
+    assert Category.objects.count() == 6
+    csv_file = tmp_path / "p.csv"
+    csv_file.write_text(
+        "name,category,subcategory,short_description,key_features,published,specs\n"
+        "Ring Light,Lighting,Pendant,Nice,LED|Easy install,true,Physical:Material=Aluminium|Wattage=12W\n"
+    )
+    call_command("import_products", str(csv_file))
+    p = Product.objects.get(name="Ring Light")
+    assert p.category.name == "Pendant" and p.is_published
+    assert p.key_features == ["LED", "Easy install"]
+    assert {(s.group, s.key) for s in p.specs.all()} == {("Physical", "Material"), ("", "Wattage")}
