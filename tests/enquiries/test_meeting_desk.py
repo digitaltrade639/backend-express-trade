@@ -103,7 +103,7 @@ def test_editor_pastes_a_link_the_visitor_sees_it_and_gets_an_email(editor, clie
 
     m.refresh_from_db()
     assert m.meet_link == LINK and m.link_sent_at and m.status == "link_shared"
-    assert client.get(f"/api/v1/meetings/{m.public_token}/status/").json() == {"status": "ready", "meet_link": LINK}
+    assert client.get(f"/api/v1/meetings/{m.public_token}/status/").json()["data"] == {"state": "ready", "meet_link": LINK}
     assert [x.to for x in mail.outbox] == [["kiran@example.com"]] and LINK in mail.outbox[0].body
 
     entry = LogEntry.objects.get()
@@ -273,7 +273,7 @@ def test_editor_marks_a_request_completed_and_it_leaves_the_desk(editor, client)
     assert res.status_code == 200 and res.json() == {"ok": True, "id": m.pk, "changed": True}
     assert MeetingRequest.objects.get(pk=m.pk).status == "completed"
     assert m.pk not in ids(editor)  # gone from the list on the next refresh
-    assert client.get(f"/api/v1/meetings/{m.public_token}/status/").json() == {"status": "closed"}  # visitor's page ends
+    assert client.get(f"/api/v1/meetings/{m.public_token}/status/").json()["data"] == {"state": "closed"}  # visitor's page ends
     entry = LogEntry.objects.get()
     assert entry.user.username == "editor" and "marked completed" in entry.change_message
 
@@ -354,7 +354,7 @@ def test_a_request_cannot_be_completed_before_the_link_was_shared(editor, client
     assert res.status_code == 400 and "Share the Meet link" in res.json()["error"]
     row = MeetingRequest.objects.get(pk=m.pk)
     assert row.status == "new" and row.assigned_to is None and LogEntry.objects.count() == 0
-    assert client.get(f"/api/v1/meetings/{m.public_token}/status/").json()["status"] == "waiting"  # visitor unaffected
+    assert client.get(f"/api/v1/meetings/{m.public_token}/status/").json()["data"]["state"] == "waiting"  # visitor unaffected
 
 
 def test_it_works_as_soon_as_the_link_is_shared(editor):

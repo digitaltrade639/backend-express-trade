@@ -309,7 +309,7 @@ def test_visitors_never_learn_who_is_handling_their_request(client):
     text = client.get(f"/api/v1/meetings/{m.public_token}/status/").content.decode()
     assert "Asha" not in text and "asha" not in text
     services.set_meet_link(m.pk, LINK, user=asha)
-    assert client.get(f"/api/v1/meetings/{m.public_token}/status/").json() == {"status": "ready", "meet_link": LINK}
+    assert client.get(f"/api/v1/meetings/{m.public_token}/status/").json()["data"] == {"state": "ready", "meet_link": LINK}
 
 
 # ---- the classic admin list and form ---------------------------------------------------------------------

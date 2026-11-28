@@ -9,6 +9,7 @@ from .constants import VisitorType
 
 
 class VisitorTypesView(PublicAPIMixin, APIView):
+    read_message = "Visitor types retrieved."
     @extend_schema(responses=inline_serializer(
         "VisitorTypeOption",
         {"value": serializers.CharField(), "label": serializers.CharField()}, many=True))

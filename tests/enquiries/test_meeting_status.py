@@ -27,7 +27,7 @@ def url(token):
 def poll(client, meeting):
     res = client.get(url(meeting.public_token))
     assert res.status_code == 200
-    return res.json()
+    return res.json()["data"]
 
 
 def age(meeting, **delta):
@@ -40,15 +40,15 @@ def age(meeting, **delta):
 def test_waiting_until_a_link_is_provided(client):
     m = make_live()
     body = poll(client, m)
-    assert body["status"] == "waiting" and body["wait_seconds"] == 300 and 0 <= body["elapsed_seconds"] < 5
-    assert set(body) == {"status", "elapsed_seconds", "wait_seconds"}
+    assert body["state"] == "waiting" and body["wait_seconds"] == 300 and 0 <= body["elapsed_seconds"] < 5
+    assert set(body) == {"state", "elapsed_seconds", "wait_seconds"}
 
 
 def test_ready_the_moment_the_link_is_saved_even_though_no_email_was_sent_yet(client):
     m = make_live()
     services.set_meet_link(m.pk, LINK)  # email is only queued (on_commit never runs inside this test)
     body = poll(client, m)
-    assert body == {"status": "ready", "meet_link": LINK}
+    assert body == {"state": "ready", "meet_link": LINK}
     assert mail.outbox == []
 
 
@@ -60,21 +60,23 @@ def test_ready_even_if_the_email_fails(client, django_capture_on_commit_callback
         services.set_meet_link(m.pk, LINK)
     m.refresh_from_db()
     assert m.link_attempts == 1 and "smtp down" in m.link_error  # the email failed...
-    assert poll(client, m) == {"status": "ready", "meet_link": LINK}  # ...the visitor still has the link
+    assert poll(client, m) == {"state": "ready", "meet_link": LINK}  # ...the visitor still has the link
 
 
 def test_delayed_after_the_wait_with_a_helpful_message(client):
     m = make_live()
     age(m, seconds=301)
-    assert poll(client, m) == {"status": "delayed", "message": "Our team will email you the link shortly."}
+    body = client.get(url(m.public_token)).json()
+    assert body == {"status": "success", "message": "Our team will email you the link shortly.",
+                    "data": {"state": "delayed"}}
 
 
 def test_a_late_link_still_arrives_after_the_delayed_message(client):
     m = make_live()
     age(m, minutes=10)
-    assert poll(client, m)["status"] == "delayed"
+    assert poll(client, m)["state"] == "delayed"
     services.set_meet_link(m.pk, LINK)
-    assert poll(client, m) == {"status": "ready", "meet_link": LINK}
+    assert poll(client, m) == {"state": "ready", "meet_link": LINK}
 
 
 @pytest.mark.parametrize("status", ["completed", "cancelled"])
@@ -82,14 +84,14 @@ def test_closed_when_staff_finish_or_cancel_and_the_link_is_hidden(client, statu
     m = make_live()
     services.set_meet_link(m.pk, LINK)
     MeetingRequest.objects.filter(pk=m.pk).update(status=status)
-    assert poll(client, m) == {"status": "closed"}
+    assert poll(client, m) == {"state": "closed"}
 
 
 def test_closed_after_the_ttl_and_the_link_is_hidden(client, settings):
     m = make_live()
     services.set_meet_link(m.pk, LINK)
     age(m, seconds=settings.MEETING_LINK_TTL_SECONDS + 60)
-    assert poll(client, m) == {"status": "closed"}
+    assert poll(client, m) == {"state": "closed"}
 
 
 def test_changing_the_link_while_the_visitor_waits_shows_the_new_link(client):
@@ -104,14 +106,14 @@ def test_clearing_the_link_goes_back_to_waiting(client):
     m = make_live()
     services.set_meet_link(m.pk, LINK)
     services.set_meet_link(m.pk, "")
-    assert poll(client, m)["status"] == "waiting"
+    assert poll(client, m)["state"] == "waiting"
 
 
 # ---- unknown / wrong tokens -----------------------------------------------------------------------
 
 def test_unknown_token_is_a_plain_404(client):
     res = client.get(url("A" * 43))
-    assert res.status_code == 404 and res.json() == {"detail": "Not found."}
+    assert res.status_code == 404 and res.json() == {"status": "error", "message": "Not found.", "errors": None}
 
 
 # (A token containing "/" is a different URL path altogether, so it gets Django's ordinary 404.)
@@ -119,7 +121,7 @@ def test_unknown_token_is_a_plain_404(client):
 def test_wrongly_shaped_tokens_get_the_identical_404_without_a_database_query(client, django_assert_num_queries, token):
     with django_assert_num_queries(0):
         res = client.get(url(token))
-    assert res.status_code == 404 and res.json() == {"detail": "Not found."}
+    assert res.status_code == 404 and res.json() == {"status": "error", "message": "Not found.", "errors": None}
 
 
 def test_scheduled_meetings_cannot_be_polled(client):
@@ -133,7 +135,7 @@ def test_scheduled_meetings_cannot_be_polled(client):
 def test_the_link_is_only_given_for_the_exact_token(client):
     a, b = make_live(), make_live()
     services.set_meet_link(a.pk, LINK)
-    assert poll(client, b)["status"] == "waiting"  # b's token never reveals a's link
+    assert poll(client, b)["state"] == "waiting"  # b's token never reveals a's link
 
 
 # ---- privacy, caching, throttling ------------------------------------------------------------------

@@ -97,24 +97,10 @@ class MeetingRequestSerializer(HoneypotMixin, serializers.ModelSerializer):
         )
 
 
-class LiveMeetingSerializer(serializers.Serializer):
-    """The `meeting` object returned after a live Meet request: use `poll_url` to watch for the link."""
-
-    token = serializers.CharField()
-    status = serializers.CharField()
-    poll_url = serializers.CharField()
-    poll_after_seconds = serializers.IntegerField()
-    wait_seconds = serializers.IntegerField()
-
-
-class LiveFormResponseSerializer(serializers.Serializer):
-    detail = serializers.CharField()
-    meeting = LiveMeetingSerializer(required=False, help_text="Present only when the visitor will get a live link")
-
-
 class MeetingStatusSerializer(serializers.Serializer):
-    status = serializers.ChoiceField(choices=["waiting", "ready", "delayed", "closed"])
-    meet_link = serializers.CharField(required=False, help_text="Only when status is ready")
-    elapsed_seconds = serializers.IntegerField(required=False, help_text="Only when status is waiting")
-    wait_seconds = serializers.IntegerField(required=False, help_text="Only when status is waiting")
-    message = serializers.CharField(required=False, help_text="Only when status is delayed")
+    """`data` of GET /meetings/{token}/status/."""
+
+    state = serializers.ChoiceField(choices=["waiting", "ready", "delayed", "closed"])
+    meet_link = serializers.CharField(required=False, help_text="Only when state is ready")
+    elapsed_seconds = serializers.IntegerField(required=False, help_text="Only when state is waiting")
+    wait_seconds = serializers.IntegerField(required=False, help_text="Only when state is waiting")

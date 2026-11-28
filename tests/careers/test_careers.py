@@ -44,7 +44,7 @@ def test_career_recipients_fall_back_to_enquiry_recipients(post, site_setting, p
 ])
 def test_bad_resume_rejected(post, site_setting, name, content):
     res = post(URL, form(SimpleUploadedFile(name, content)))
-    assert res.status_code == 400 and "resume" in res.json()
+    assert res.status_code == 400 and "resume" in res.json()["errors"]
     assert CareerApplication.objects.count() == 0
 
 
@@ -57,7 +57,7 @@ def test_oversized_resume_rejected(post, site_setting, settings):
     settings.RESUME_MAX_BYTES = 100
     big = SimpleUploadedFile("cv.pdf", b"%PDF-" + b"0" * 500)
     res = post(URL, form(big))
-    assert res.status_code == 400 and "smaller" in str(res.json())
+    assert res.status_code == 400 and "smaller" in str(res.json()["errors"])
 
 
 def test_resume_required(post, site_setting):

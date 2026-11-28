@@ -42,6 +42,13 @@ def staff_name(user):
 
 CLOSED_STATUSES = (MeetingRequest.MeetingStatus.COMPLETED, MeetingRequest.MeetingStatus.CANCELLED)
 DELAYED_MESSAGE = "Our team will email you the link shortly."
+# What `message` says for each state of GET /meetings/{token}/status/
+STATE_MESSAGES = {
+    "waiting": "Waiting for the Meet link.",
+    "ready": "Your Google Meet link is ready.",
+    "delayed": DELAYED_MESSAGE,
+    "closed": "This meeting request has ended.",
+}
 
 
 def new_public_token():
@@ -73,7 +80,7 @@ def meeting_payload(meeting):
     """The `meeting` object returned to the browser right after a live request is submitted."""
     return {
         "token": meeting.public_token,
-        "status": "waiting",
+        "state": "waiting",
         "poll_url": reverse("meeting-status", kwargs={"token": meeting.public_token}),
         "poll_after_seconds": settings.MEETING_POLL_SECONDS,
         "wait_seconds": settings.MEETING_LIVE_WAIT_SECONDS,
@@ -85,7 +92,7 @@ def fake_meeting_payload():
     token = new_public_token()
     return {
         "token": token,
-        "status": "waiting",
+        "state": "waiting",
         "poll_url": reverse("meeting-status", kwargs={"token": token}),
         "poll_after_seconds": settings.MEETING_POLL_SECONDS,
         "wait_seconds": settings.MEETING_LIVE_WAIT_SECONDS,
@@ -230,17 +237,17 @@ def set_meet_link(meeting_id, link, user=None):
 # ---- what the visitor's page shows --------------------------------------------------------------
 
 def live_status(meeting, now=None):
-    """State for the visitor's poll. Never includes personal data; the link only when ready."""
+    """What the visitor's poll returns (`data`). Never includes personal data; the link only when ready."""
     now = now or timezone.now()
     age = (now - meeting.created_at).total_seconds()
     if meeting.status in CLOSED_STATUSES or age > settings.MEETING_LINK_TTL_SECONDS:
-        return {"status": "closed"}
+        return {"state": "closed"}
     if meeting.meet_link:  # ready the instant the link is saved; the email is not awaited
-        return {"status": "ready", "meet_link": meeting.meet_link}
+        return {"state": "ready", "meet_link": meeting.meet_link}
     wait = settings.MEETING_LIVE_WAIT_SECONDS
     if age < wait:
-        return {"status": "waiting", "elapsed_seconds": int(age), "wait_seconds": wait}
-    return {"status": "delayed", "message": DELAYED_MESSAGE}
+        return {"state": "waiting", "elapsed_seconds": int(age), "wait_seconds": wait}
+    return {"state": "delayed"}
 
 
 # ---- the Meeting desk ---------------------------------------------------------------------------

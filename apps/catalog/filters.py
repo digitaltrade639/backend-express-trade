@@ -6,13 +6,18 @@ from .models import Product
 
 class ProductFilter(django_filters.FilterSet):
     category = django_filters.CharFilter(method="filter_category", help_text="Category or subcategory slug")
-    vertical = django_filters.ChoiceFilter(choices=Product.Vertical.choices)
+    # `vertical` is the older way to ask the same question and keeps working: main / ambiance.
+    vertical = django_filters.ChoiceFilter(choices=Product.Vertical.choices, method="filter_vertical")
+    is_ambiance = django_filters.BooleanFilter(field_name="is_ambiance", help_text="true = Ambiance products only")
     featured = django_filters.BooleanFilter(field_name="is_featured")
     search = django_filters.CharFilter(method="filter_search")
 
     class Meta:
         model = Product
-        fields = ["category", "vertical", "featured", "search"]
+        fields = ["category", "vertical", "is_ambiance", "featured", "search"]
+
+    def filter_vertical(self, qs, name, value):
+        return qs.filter(is_ambiance=value == Product.Vertical.AMBIANCE)
 
     def filter_category(self, qs, name, value):
         # A parent category includes products of all its subcategories.

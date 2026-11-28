@@ -1,6 +1,7 @@
 """Bulk-import products from a CSV so the initial catalogue can be loaded from client data.
 
-Columns: name, category, subcategory (optional), vertical (optional), short_description,
+Columns: name, category, subcategory (optional), is_ambiance (optional: true/false, or the older
+`vertical` column: main/ambiance), short_description,
 description, key_features (separated by |), published (true/false),
 specs (Group:Key=Value separated by |, group optional).
 Images and PDFs are attached afterwards in the admin.
@@ -13,6 +14,14 @@ from django.db import transaction
 from apps.catalog.models import Category, Product, ProductSpec
 
 TRUE = {"1", "true", "yes", "y"}
+
+
+def _is_ambiance(row):
+    """`is_ambiance` (true/false) wins; otherwise the older `vertical` column (ambiance/main)."""
+    flag = (row.get("is_ambiance") or "").strip().lower()
+    if flag:
+        return flag in TRUE
+    return (row.get("vertical") or "").strip().lower() == "ambiance"
 
 
 class Command(BaseCommand):
@@ -43,7 +52,7 @@ class Command(BaseCommand):
                     name=name,
                     defaults={
                         "category": category,
-                        "vertical": (row.get("vertical") or "main").strip() or "main",
+                        "is_ambiance": _is_ambiance(row),
                         "short_description": (row.get("short_description") or "").strip(),
                         "description": (row.get("description") or "").strip(),
                         "key_features": [

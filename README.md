@@ -42,3 +42,6 @@ python -m pytest -q -k "unsubscribe"        # by name
 
 ## Live Google Meet link
 A visitor who asks for an instant Meet call (or picks Google Meet on a product enquiry without a time) gets a `meeting.token` in the response and polls `GET /api/v1/meetings/<token>/status/` until staff paste the link into the admin's **Meeting desk** (Enquiries > Meeting requests > Meeting desk). No Google API is used. See `docs/development/09-live-meet-link.md` (kept locally) for the frontend contract and the staff guide.
+
+## API reference
+Every response uses one format: `{"status": "success", "message": "...", "data": ...}` or `{"status": "error", "message": "...", "errors": ...}` (see `apps/common/api.py`). Interactive docs with request/response examples for every endpoint: `/api/v1/docs/` (development and staging). The examples live in `apps/common/api_examples.py` and `tests/common/test_api_contract.py` fails if an endpoint stops matching its example. A written reference is kept in `docs/development/11-api-reference.md` (local, not in the repository).

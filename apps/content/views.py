@@ -14,18 +14,21 @@ from .serializers import (
 
 
 class BannerViewSet(PublicAPIMixin, viewsets.ReadOnlyModelViewSet):
+    resource_name, resource_name_plural = "Banner", "Banners"
     queryset = Banner.objects.filter(is_active=True)
     serializer_class = BannerSerializer
     pagination_class = None
 
 
 class TestimonialViewSet(PublicAPIMixin, viewsets.ReadOnlyModelViewSet):
+    resource_name, resource_name_plural = "Testimonial", "Testimonials"
     queryset = Testimonial.objects.filter(is_active=True)
     serializer_class = TestimonialSerializer
     pagination_class = None
 
 
 class PageViewSet(PublicAPIMixin, viewsets.ReadOnlyModelViewSet):
+    resource_name, resource_name_plural = "Page", "Pages"
     queryset = Page.objects.filter(is_published=True)
     serializer_class = PageSerializer
     lookup_field = "slug"
@@ -33,6 +36,7 @@ class PageViewSet(PublicAPIMixin, viewsets.ReadOnlyModelViewSet):
 
 
 class SiteSettingView(PublicAPIMixin, APIView):
+    read_message = "Site settings retrieved."
     serializer_class = SiteSettingSerializer
 
     def get(self, request):

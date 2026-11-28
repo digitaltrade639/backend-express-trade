@@ -6,6 +6,12 @@ from django.urls import include, path, re_path
 from django.views.static import serve
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
+# The API answers with JSON even for unknown URLs and crashes (see apps/common/error_views.py)
+handler400 = "apps.common.error_views.bad_request"
+handler403 = "apps.common.error_views.permission_denied"
+handler404 = "apps.common.error_views.not_found"
+handler500 = "apps.common.error_views.server_error"
+
 
 def health(_request):
     return JsonResponse({"status": "ok"})

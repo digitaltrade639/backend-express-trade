@@ -44,8 +44,8 @@ class DocumentInline(admin.TabularInline):
 @admin.register(Product)
 class ProductAdmin(RichTextAdminMixin, admin.ModelAdmin):
     rich_text_fields = ("description",)
-    list_display = ("name", "category", "vertical", "is_published", "is_featured", "updated_at")
-    list_filter = ("is_published", "is_featured", "vertical", "category")
+    list_display = ("name", "category", "is_ambiance", "is_published", "is_featured", "updated_at")
+    list_filter = ("is_published", "is_featured", "is_ambiance", "category")
     search_fields = ("name", "short_description")
     prepopulated_fields = {"slug": ("name",)}
     inlines = [ImageInline, SpecInline, VariantInline, DocumentInline]

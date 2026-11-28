@@ -222,7 +222,7 @@ def test_end_to_end_from_the_public_form_to_a_closed_enquiry(client, product, si
                "preferred_contact": "google_meet"}
     with django_capture_on_commit_callbacks(execute=True):
         res = client.post("/api/v1/enquiries/product/", json.dumps(payload), content_type="application/json")
-    assert res.status_code == 201 and "meeting" in res.json()
+    assert res.status_code == 201 and "meeting" in res.json()["data"]
     enquiry, meeting = ProductEnquiry.objects.get(), MeetingRequest.objects.get()
     assert enquiry.status == "new"
 

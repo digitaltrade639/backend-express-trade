@@ -59,12 +59,13 @@ class ProductListSerializer(serializers.ModelSerializer):
     category = serializers.CharField(source="category.name")
     category_slug = serializers.CharField(source="category.slug")
     primary_image = serializers.SerializerMethodField()
+    vertical = serializers.CharField(read_only=True, help_text='"ambiance" or "main" (derived from is_ambiance)')
 
     class Meta:
         model = Product
         fields = [
             "id", "name", "slug", "short_description", "category", "category_slug",
-            "vertical", "is_featured", "primary_image",
+            "vertical", "is_ambiance", "is_featured", "primary_image",
         ]
 
     @extend_schema_field(serializers.URLField(allow_null=True))

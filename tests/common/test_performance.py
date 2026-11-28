@@ -24,14 +24,14 @@ def big_catalogue():
 
 def test_category_tree_query_budget(client, big_catalogue, django_assert_max_num_queries):
     with django_assert_max_num_queries(3):
-        data = client.get("/api/v1/categories/").json()
+        data = client.get("/api/v1/categories/").json()["data"]
     assert len(data) == 5 and all(len(c["children"]) == 3 for c in data)
 
 
 def test_product_list_query_budget_is_independent_of_page_size(client, big_catalogue,
                                                                 django_assert_max_num_queries):
     with django_assert_max_num_queries(5):
-        res = client.get("/api/v1/products/?category=cat-1&search=product").json()
+        res = client.get("/api/v1/products/?category=cat-1&search=product").json()["data"]
     assert res["count"] > 0
     with django_assert_max_num_queries(5):
         client.get("/api/v1/products/?ordering=-published_at&vertical=main&featured=true")
@@ -40,7 +40,7 @@ def test_product_list_query_budget_is_independent_of_page_size(client, big_catal
 def test_product_detail_query_budget(client, big_catalogue, django_assert_max_num_queries):
     slug = Product.objects.first().slug
     with django_assert_max_num_queries(9):
-        data = client.get(f"/api/v1/products/{slug}/").json()
+        data = client.get(f"/api/v1/products/{slug}/").json()["data"]
     assert len(data["specs"]) == 3 and len(data["related_products"]) == 3  # same category only
 
 
@@ -52,5 +52,5 @@ def test_small_content_endpoints_query_budget(client, django_assert_max_num_quer
 
 
 def test_list_is_paginated_and_page_size_cannot_be_inflated(client, big_catalogue):
-    res = client.get("/api/v1/products/?page_size=10000&limit=10000").json()
+    res = client.get("/api/v1/products/?page_size=10000&limit=10000").json()["data"]
     assert len(res["results"]) == 20 and res["count"] == 60

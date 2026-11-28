@@ -109,6 +109,7 @@ REST_FRAMEWORK = {
     "PAGE_SIZE": 20,
     # Deny by default: no authentication on the API and admin-only permission. Public views opt in
     # via apps.common.api.PublicAPIMixin. (Staff use the Django admin, not the API.)
+    "EXCEPTION_HANDLER": "apps.common.api.api_exception_handler",  # every error in the common format
     "DEFAULT_AUTHENTICATION_CLASSES": [],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAdminUser"],
     # Only public *writes* are throttled. Reads are cheap and cacheable, and a server-rendered
@@ -159,6 +160,7 @@ SPECTACULAR_SETTINGS = {
     "POSTPROCESSING_HOOKS": [
         "drf_spectacular.hooks.postprocess_schema_enums",  # (the default hook)
         "apps.common.schema.hide_honeypot_fields",
+        "apps.common.schema.document_responses",
     ],
 }
 

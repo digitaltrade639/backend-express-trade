@@ -8,7 +8,7 @@ PNG = (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08
 def product_form(category_pk, name, **extra):
     """POST body for the admin 'add product' page, including its four inline tables."""
     data = {
-        "name": name, "slug": "", "category": category_pk, "vertical": "main",
+        "name": name, "slug": "", "category": category_pk,
         "short_description": "Short text", "description": "<p>Overview</p>", "key_features": '["LED", "Easy install"]',
         "seo_title": "", "seo_description": "",
         "images-TOTAL_FORMS": "1", "images-INITIAL_FORMS": "0", "images-MIN_NUM_FORMS": "0",

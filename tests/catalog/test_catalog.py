@@ -75,7 +75,7 @@ def test_invalid_image_rejected(tree, settings, tmp_path):
 
 
 def test_category_tree_api(client, tree):
-    data = client.get("/api/v1/categories/").json()
+    data = client.get("/api/v1/categories/").json()["data"]
     names = {c["name"]: [k["name"] for k in c["children"]] for c in data}
     assert names == {"Lighting": ["Pendant"], "Fans": []}
 
@@ -85,14 +85,14 @@ def test_product_list_hides_unpublished_and_filters(client, tree):
     make_product(pendant, "Ring Light", is_featured=True)
     make_product(fans, "Ceiling Fan")
     make_product(fans, "Hidden", is_published=False)
-    res = client.get("/api/v1/products/").json()
+    res = client.get("/api/v1/products/").json()["data"]
     assert res["count"] == 2
-    parent = client.get("/api/v1/products/?category=lighting").json()
+    parent = client.get("/api/v1/products/?category=lighting").json()["data"]
     assert [p["name"] for p in parent["results"]] == ["Ring Light"]
-    sub = client.get("/api/v1/products/?category=pendant").json()
+    sub = client.get("/api/v1/products/?category=pendant").json()["data"]
     assert sub["count"] == 1
-    assert client.get("/api/v1/products/?search=fan").json()["count"] == 1
-    assert client.get("/api/v1/products/?vertical=ambiance").json()["count"] == 0
+    assert client.get("/api/v1/products/?search=fan").json()["data"]["count"] == 1
+    assert client.get("/api/v1/products/?vertical=ambiance").json()["data"]["count"] == 0
 
 
 def test_product_detail_and_related(client, tree):
@@ -101,7 +101,7 @@ def test_product_detail_and_related(client, tree):
     make_product(pendant, "Other")
     main.specs.create(group="Physical", key="Material", value="Aluminium")
     main.variants.create(name="12W")
-    data = client.get(f"/api/v1/products/{main.slug}/").json()
+    data = client.get(f"/api/v1/products/{main.slug}/").json()["data"]
     assert data["specs"][0]["value"] == "Aluminium"
     assert data["variants"][0]["name"] == "12W"
     assert [r["name"] for r in data["related_products"]] == ["Other"]

@@ -12,6 +12,7 @@ from .serializers import CategorySerializer, ProductDetailSerializer, ProductLis
 class CategoryViewSet(PublicAPIMixin, viewsets.ReadOnlyModelViewSet):
     """Top-level categories with their subcategories nested."""
 
+    resource_name, resource_name_plural = "Category", "Categories"
     serializer_class = CategorySerializer
     lookup_field = "slug"
     pagination_class = None
@@ -21,6 +22,7 @@ class CategoryViewSet(PublicAPIMixin, viewsets.ReadOnlyModelViewSet):
 
 
 class ProductViewSet(PublicAPIMixin, viewsets.ReadOnlyModelViewSet):
+    resource_name, resource_name_plural = "Product", "Products"
     lookup_field = "slug"
     filterset_class = ProductFilter
     filter_backends = [DjangoFilterBackend, OrderingFilter]

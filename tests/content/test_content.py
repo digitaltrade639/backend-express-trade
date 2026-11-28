@@ -23,7 +23,7 @@ def test_banners_active_only_and_ordered(client, settings, tmp_path):
     Banner.objects.create(title="Second", order=2, image_desktop=png())
     Banner.objects.create(title="First", order=1, image_desktop=png())
     Banner.objects.create(title="Off", order=0, is_active=False, image_desktop=png())
-    data = client.get("/api/v1/banners/").json()
+    data = client.get("/api/v1/banners/").json()["data"]
     assert [b["title"] for b in data] == ["First", "Second"]
 
 
@@ -62,13 +62,13 @@ def test_site_settings_singleton_and_links(client):
     SiteSetting(contact_email="sales@example.com", whatsapp_number="+919876543210").save()
     SiteSetting.objects.get().delete()  # no-op
     assert SiteSetting.objects.count() == 1
-    data = client.get("/api/v1/site-settings/").json()
+    data = client.get("/api/v1/site-settings/").json()["data"]
     assert data["whatsapp_url"].startswith("https://wa.me/919876543210?text=")
     assert data["mailto_url"] == "mailto:sales@example.com"
 
 
 def test_site_settings_empty_defaults(client):
-    data = client.get("/api/v1/site-settings/").json()
+    data = client.get("/api/v1/site-settings/").json()["data"]
     assert data["whatsapp_url"] == "" and data["mailto_url"] == ""
     assert data["ambiance_url"] == "/ambiance"
 
@@ -76,9 +76,9 @@ def test_site_settings_empty_defaults(client):
 def test_pages_published_only(client):
     Page.objects.create(slug="ambiance", title="Ambiance", body="<p>Hi</p>")
     Page.objects.create(slug="draft", title="Draft", is_published=False)
-    assert client.get("/api/v1/pages/ambiance/").json()["title"] == "Ambiance"
+    assert client.get("/api/v1/pages/ambiance/").json()["data"]["title"] == "Ambiance"
     assert client.get("/api/v1/pages/draft/").status_code == 404
-    assert len(client.get("/api/v1/pages/").json()) == 1
+    assert len(client.get("/api/v1/pages/").json()["data"]) == 1
 
 
 def test_import_testimonials(client, tmp_path):
@@ -90,7 +90,7 @@ def test_import_testimonials(client, tmp_path):
     call_command("import_testimonials", str(f))
     call_command("import_testimonials", str(f))  # replaces, no duplicates
     assert Testimonial.objects.count() == 2
-    data = client.get("/api/v1/testimonials/").json()
+    data = client.get("/api/v1/testimonials/").json()["data"]
     assert [t["author"] for t in data] == ["A", "B"]
 
 

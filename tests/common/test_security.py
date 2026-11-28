@@ -171,7 +171,7 @@ def test_product_description_and_page_body_are_sanitised_on_save(product, client
     page = Page.objects.create(slug="about", title="About", body='<img src=x onerror=alert(1)>text')
     assert "script" not in Product.objects.get(pk=product.pk).description
     assert "onerror" not in Page.objects.get(pk=page.pk).body
-    assert "script" not in client.get(f"/api/v1/products/{product.slug}/").json()["description"]
+    assert "script" not in client.get(f"/api/v1/products/{product.slug}/").json()["data"]["description"]
 
 
 # ---- upload hardening ------------------------------------------------------------------------
@@ -206,9 +206,9 @@ def test_list_uses_thumbnail_and_detail_exposes_both(client, product, settings, 
     buf = io.BytesIO()
     Image.new("RGB", (2000, 2000), "blue").save(buf, format="PNG")
     ProductImage.objects.create(product=product, image=SimpleUploadedFile("a.png", buf.getvalue()))
-    card = client.get("/api/v1/products/").json()["results"][0]["primary_image"]
+    card = client.get("/api/v1/products/").json()["data"]["results"][0]["primary_image"]
     assert "/thumbs/" in card
-    detail = client.get(f"/api/v1/products/{product.slug}/").json()["images"][0]
+    detail = client.get(f"/api/v1/products/{product.slug}/").json()["data"]["images"][0]
     assert "/thumbs/" in detail["thumbnail"] and "/thumbs/" not in detail["image"]
 
 

@@ -71,7 +71,8 @@ class Product(TimeStampedModel):
     name = models.CharField(max_length=200)
     slug = models.SlugField(max_length=210, unique=True, blank=True)
     category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="products")
-    vertical = models.CharField(max_length=10, choices=Vertical.choices, default=Vertical.MAIN)
+    is_ambiance = models.BooleanField(
+        default=False, help_text="Tick for products of the Ambiance vertical (shown on the Ambiance page)")
     short_description = models.CharField(max_length=300, blank=True)
     description = models.TextField(blank=True, help_text="Product overview (HTML allowed).")
     key_features = models.JSONField(default=list, blank=True, help_text="List of short feature strings.")
@@ -83,10 +84,15 @@ class Product(TimeStampedModel):
 
     class Meta:
         ordering = ["-is_featured", "name"]
-        indexes = [models.Index(fields=["is_published", "vertical", "category"])]
+        indexes = [models.Index(fields=["is_published", "is_ambiance", "category"])]
 
     def __str__(self):
         return self.name
+
+    @property
+    def vertical(self):
+        """"ambiance" or "main": the older two-value form of `is_ambiance`, still returned by the API."""
+        return self.Vertical.AMBIANCE if self.is_ambiance else self.Vertical.MAIN
 
     def clean(self):
         if self.category_id and self.category.children.exists():

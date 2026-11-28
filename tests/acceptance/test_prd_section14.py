@@ -25,7 +25,7 @@ User = get_user_model()
 def api(client, url, **kw):
     res = client.get(url, **kw)
     assert res.status_code == 200, (url, res.status_code)
-    return res.json()
+    return res.json()["data"]
 
 
 
@@ -87,7 +87,7 @@ def test_ambiance_navigation_and_redirection(client):
     from apps.catalog.models import Category
 
     cat = Category.objects.create(name="Decorative Lighting")
-    Product.objects.create(name="Amber Pendant", category=cat, vertical="ambiance", is_published=True)
+    Product.objects.create(name="Amber Pendant", category=cat, is_ambiance=True, is_published=True)
     Product.objects.create(name="Plain Bulb", category=cat, is_published=True)
     Page.objects.create(slug="ambiance", title="Ambiance", subtitle="Premium lighting", body="<p>Hello</p>")
     assert api(client, "/api/v1/site-settings/")["ambiance_url"] == "/ambiance"        # main-site link
