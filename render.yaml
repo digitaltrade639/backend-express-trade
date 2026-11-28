@@ -1,0 +1,89 @@
+# Render Blueprint: the TESTING (staging) environment. Production runs on Hostinger.
+# Create it with: Render dashboard > New > Blueprint > pick this repository.
+# Full guide (limits, how to test, how to switch on real email): docs/development/10-render-staging.md
+#
+# Values marked `sync: false` are secrets or per-environment settings that Render asks you for
+# when the Blueprint is created; they are never stored in this file.
+
+databases:
+  - name: etpl-staging-db
+    databaseName: etpl
+    user: etpl
+    plan: free            # free databases expire after 30 days: fine for testing (see the guide)
+    region: singapore     # keep the database and the web service in the same region
+
+services:
+  - type: web
+    name: etpl-staging
+    runtime: python
+    plan: free            # sleeps after 15 minutes without traffic; the first request then takes ~1 minute
+    region: singapore
+    autoDeploy: true      # redeploy on every push to the connected branch
+    buildCommand: ./render-build.sh
+    startCommand: gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --threads 4 --timeout 60
+    healthCheckPath: /health/
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.3
+      - key: DJANGO_SETTINGS_MODULE
+        value: config.settings.staging
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: etpl-staging-db
+          property: connectionString
+
+      # The browser-facing website (Nuxt) that will call this API. Set when you have its URL,
+      # for example https://etpl-frontend-staging.onrender.com (no trailing slash).
+      - key: FRONTEND_URL
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+
+      # First admin account, created on the first deploy (the free plan has no shell).
+      - key: DJANGO_SUPERUSER_USERNAME
+        value: admin
+      - key: DJANGO_SUPERUSER_EMAIL
+        sync: false
+      - key: DJANGO_SUPERUSER_PASSWORD
+        sync: false
+      - key: SEED_CATEGORIES
+        value: "true"
+
+      # Render puts a proxy (or two) in front of the app; used to find the real visitor IP for the
+      # rate limits. Check the guide if limits seem to hit everyone at once.
+      - key: NUM_PROXIES
+        value: "2"
+      # Relaxed for testers (production uses 10/hour and 10 login attempts).
+      - key: THROTTLE_FORMS
+        value: 200/hour
+      - key: THROTTLE_MEETING_STATUS
+        value: 600/min
+      - key: ADMIN_LOGIN_MAX_ATTEMPTS
+        value: "50"
+
+      # Emails are printed in the Render log. To send real email set EMAIL_BACKEND to
+      # django.core.mail.backends.smtp.EmailBackend and the EMAIL_* values (see the guide).
+      - key: EMAIL_BACKEND
+        value: django.core.mail.backends.console.EmailBackend
+      - key: DEFAULT_FROM_EMAIL
+        value: noreply@example.com
+
+      - key: CACHE_DIR
+        value: /tmp/etpl-cache
+      - key: LOG_LEVEL
+        value: INFO
+
+  # Optional, paid: scheduled retries of failed emails and the newsletter queue (production uses
+  # cron for these). Remove the leading "#" on every line below to enable it.
+  # - type: cron
+  #   name: etpl-staging-jobs
+  #   runtime: python
+  #   plan: starter
+  #   region: singapore
+  #   schedule: "*/10 * * * *"
+  #   buildCommand: pip install -r requirements.txt
+  #   startCommand: python manage.py retry_failed_deliveries && python manage.py process_newsletter
+  #   envVars:
+  #     - fromGroup: etpl-staging-shared   # create an environment group with the same variables as the web service
