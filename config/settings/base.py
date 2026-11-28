@@ -140,3 +140,12 @@ EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", default=False)
 EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=False)
 EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
 EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
+
+# Newsletter
+# Links in emails point at the Nuxt frontend (pages) and the API (one-click unsubscribe).
+FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:3000").rstrip("/")
+API_BASE_URL = env("API_BASE_URL", default="http://localhost:8000").rstrip("/")
+NEWSLETTER_BACKEND = "apps.newsletter.backends.SMTPBackend"
+# Cap per run (cron every 10 min) so we stay under the SMTP provider's sending limits.
+NEWSLETTER_MAX_PER_RUN = env.int("NEWSLETTER_MAX_PER_RUN", default=200)
+NEWSLETTER_SEND_INTERVAL = env.float("NEWSLETTER_SEND_INTERVAL", default=0.3)  # seconds between emails

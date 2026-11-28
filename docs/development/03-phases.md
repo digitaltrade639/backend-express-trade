@@ -42,10 +42,17 @@
 - [ ] Decide who watches instant requests and how quickly (open question 7); consider a phone or WhatsApp alert for the team if email is too slow
 - [ ] Set `DEFAULT_COUNTRY_CODE` if the client's visitors are not mainly in India (used to build WhatsApp links from 10-digit numbers; default 91)
 
-## Phase 5: Newsletter
-- [ ] Subscriber model, consent, unsubscribe token
-- [ ] Provider adapter; new-product announcement on publish (admin-triggered)
-- [ ] Unsubscribe flow and compliance text
+## Phase 5: Newsletter (done)
+- [x] Double opt-in: `POST /api/v1/newsletter/subscribe/` (email + explicit consent, honeypot, throttled) emails a confirmation link; the same response is returned for new and existing addresses so the list cannot be probed
+- [x] `POST /api/v1/newsletter/confirm/{token}/` and `POST /api/v1/newsletter/unsubscribe/{token}/` (POST only so email link-scanners cannot trigger them). Every email carries the person's own unsubscribe link plus `List-Unsubscribe` one-click headers
+- [x] Re-subscribing after an unsubscribe needs a fresh confirmation and invalidates old links
+- [x] Campaigns (admin): pick a product (subject and message auto-fill) or write your own; tick "ready to send"; **Send a test email to me**; then **Send** to all confirmed subscribers. Nothing is sent automatically when a product is published
+- [x] Safe sending: recipients are snapshotted, each email is claimed once (no duplicates even if cron and the sending thread overlap), unsubscribes during sending are respected, failures retry up to 5 times, capped per run (`NEWSLETTER_MAX_PER_RUN`, default 200) to respect SMTP limits. `python manage.py process_newsletter` (cron) resumes anything unfinished
+- [x] Subscribers admin: view, delete (erasure), CSV export of confirmed addresses (spreadsheet-formula safe). Staff cannot add subscribers by hand
+- [x] `python manage.py import_subscribers <file> --consent-confirmed` for a list the client already holds consent for
+- [ ] Client to confirm the consent process and the physical address shown in email footers (site settings > address)
+- [ ] Check the SMTP provider's hourly/daily sending limit and tune `NEWSLETTER_MAX_PER_RUN`; for large lists switch to a dedicated provider by adding a backend class (`NEWSLETTER_BACKEND`)
+- [ ] Frontend must provide pages at `/newsletter/confirm/:token` and `/newsletter/unsubscribe/:token` (each calls the matching POST endpoint) and a `/products/:slug` page
 
 ## Phase 6: Hardening, QA and analytics support
 - [ ] Security review: throttling, CORS, headers, file validation, permissions tests

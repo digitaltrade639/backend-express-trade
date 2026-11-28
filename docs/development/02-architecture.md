@@ -31,7 +31,7 @@ backend-express-trade/
 - **ContactEnquiry**: name, email, phone, message, status, notes.
 - **MeetingRequest**: name, email, phone, type (`scheduled` | `instant`), preferred_at, status, meet_link (pasted by staff), link_sent_at, notes.
 - **CareerApplication**: name, phone, email, message, resume (file), status.
-- **Subscriber**: email, consent_at, unsubscribed_at, token. **Campaign**: product FK, sent_at, status.
+- **Subscriber**: email, token, consent_at, confirmed_at (double opt-in), unsubscribed_at. **Campaign**: product FK (optional), subject, body, ready_to_send, status (draft/sending/sent/cancelled). **CampaignDelivery**: one row per recipient (sent_at, claim, attempts) so sending is resumable and never duplicates.
 
 Visitor-type preference lives in a browser cookie or localStorage. The backend only records the visitor type submitted with enquiries.
 
@@ -49,7 +49,7 @@ Admin (token or session auth, role-gated): CRUD for `admin/products|categories|b
 ## Integrations
 - **Google Meet**: no Google API or Calendar integration in this version. Meeting requests are stored and the team is emailed. A staff member creates a Meet link in their own Google account and pastes it into the request in admin; saving it emails the link to the visitor in a background thread (WhatsApp share link shown in admin). A Calendar API integration can be added later behind the same `meet_link` field.
 - **Email**: SMTP (Hostinger mailbox or a transactional provider) for notifications to the configured recipients, plus visitor confirmations.
-- **Newsletter**: provider chosen by the client (for example Mailchimp, Brevo or Hostinger Email Marketing). Behind an adapter interface. Includes consent, unsubscribe links and a new-product trigger from the admin publish action.
+- **Newsletter**: provider chosen by the client (for example Mailchimp, Brevo or Hostinger Email Marketing). Sending goes through `settings.NEWSLETTER_BACKEND` (default: one SMTP email per subscriber); a Mailchimp/Brevo backend can be swapped in later. Includes consent, unsubscribe links and a new-product trigger from the admin publish action.
 - **Background work**: a thread pool (`apps/common/background.py`, `run_in_background`) runs email, Meet and newsletter sends after the DB commit. Each request is saved first and the outcome is recorded on the row (`email_sent_at`, `meet_link`, `last_error`). A management command retries anything unsent. No Celery or Redis.
 - **Files**: local disk on the VPS. Product media in `MEDIA_ROOT`, served by nginx. Resumes in `PRIVATE_MEDIA_ROOT`, never served by nginx, only downloadable by authenticated staff through a Django view. Image resizing and WebP on upload.
 

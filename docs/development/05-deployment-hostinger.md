@@ -27,7 +27,11 @@ Finish any enquiry/application emails that failed or were interrupted by a resta
 ```
 */10 * * * * cd /srv/etpl/app && set -a && . /srv/etpl/.env && set +a && DJANGO_SETTINGS_MODULE=config.settings.prod /srv/etpl/venv/bin/python manage.py retry_failed_deliveries >> /var/log/etpl-retry.log 2>&1
 ```
-Set `NUM_PROXIES=1` in `.env` (already in the example) so form throttling sees real visitor IPs behind nginx. Also create `/srv/etpl/private_media` (resumes) and include it in backups.
+Also send subscription confirmations and continue any newsletter campaign still sending:
+```
+*/10 * * * * cd /srv/etpl/app && set -a && . /srv/etpl/.env && set +a && DJANGO_SETTINGS_MODULE=config.settings.prod /srv/etpl/venv/bin/python manage.py process_newsletter >> /var/log/etpl-newsletter.log 2>&1
+```
+Set `FRONTEND_URL` and `API_BASE_URL` in `.env` (used in email links) and check the SMTP plan's sending limits before the first campaign. Set `NUM_PROXIES=1` in `.env` (already in the example) so form throttling sees real visitor IPs behind nginx. Also create `/srv/etpl/private_media` (resumes) and include it in backups.
 
 ## Every release
 `git pull && deploy/deploy.sh` (installs deps, migrates, collects static, restarts).
