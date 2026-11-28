@@ -20,7 +20,9 @@ services:
     region: singapore
     autoDeploy: true      # redeploy on every push to the connected branch
     buildCommand: ./render-build.sh
-    startCommand: gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --threads 4 --timeout 60
+    # --access-logfile - prints one line per request (with its status code) in the Render log, so a 500
+    # is easy to spot; --capture-output also sends print()/warnings there.
+    startCommand: gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --threads 4 --timeout 60 --access-logfile - --error-logfile - --capture-output
     healthCheckPath: /health/
     envVars:
       - key: PYTHON_VERSION
