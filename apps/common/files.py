@@ -36,3 +36,12 @@ def validate_resume(file):
     file.seek(0)
     if not any(head.startswith(sig) for sig in _SIGNATURES[ext]):
         raise ValidationError("File content does not match its extension.")
+
+
+def validate_pdf(file):
+    if not file.name.lower().endswith(".pdf"):
+        raise ValidationError("Only PDF documents are allowed.")
+    head = file.read(5)
+    file.seek(0)
+    if head != b"%PDF-":
+        raise ValidationError("File content is not a valid PDF.")

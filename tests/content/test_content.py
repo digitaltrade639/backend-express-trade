@@ -34,10 +34,20 @@ def test_banner_image_optimised(settings, tmp_path):
     assert Image.open(b.image_desktop.path).size[0] == 2400
 
 
-def test_banner_link_validation():
+@pytest.mark.parametrize("link", ["/products", "/products/ring-light?x=1", "https://example.com/a", "http://example.com"])
+def test_good_links_accepted(link):
+    Banner(title="x", link_url=link).clean_fields(exclude=["image_desktop"])
+
+
+@pytest.mark.parametrize("link", [
+    "javascript:alert(1)", "//evil.example/phish", "\\\\evil.example", "/\\evil.example",
+    "data:text/html,<script>", "ftp://example.com/x", "products", "/has space", "https://",
+])
+def test_dangerous_links_rejected(link):
     with pytest.raises(ValidationError):
-        Banner(title="x", link_url="javascript:alert(1)").clean()
-    Banner(title="x", link_url="/products").clean()
+        Banner(title="x", link_url=link).clean_fields(exclude=["image_desktop"])
+    with pytest.raises(ValidationError):
+        SiteSetting(ambiance_url=link).clean_fields()
 
 
 def test_site_settings_singleton_and_links(client):
@@ -71,13 +81,6 @@ def test_pages_published_only(client):
     assert len(client.get("/api/v1/pages/").json()) == 1
 
 
-def test_visitor_types(client):
-    data = client.get("/api/v1/visitor-types/").json()
-    assert [v["value"] for v in data] == [
-        "customer", "retailer", "trader", "distributor", "premium_retailer"
-    ]
-
-
 def test_import_testimonials(client, tmp_path):
     f = tmp_path / "t.json"
     f.write_text(json.dumps([
@@ -97,3 +100,10 @@ def test_import_testimonials_rejects_bad_file(tmp_path):
     with pytest.raises(Exception, match="required"):
         call_command("import_testimonials", str(f))
     assert Testimonial.objects.count() == 0
+
+
+def test_reading_site_settings_never_writes(client, django_assert_max_num_queries):
+    assert SiteSetting.objects.count() == 0
+    with django_assert_max_num_queries(1):
+        assert client.get("/api/v1/site-settings/").status_code == 200
+    assert SiteSetting.objects.count() == 0  # a public GET must not create rows

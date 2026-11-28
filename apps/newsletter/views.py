@@ -1,9 +1,11 @@
 from django.db import transaction
+from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from apps.common.api import DetailSerializer, PublicAPIMixin
 from apps.common.background import run_in_background
 
 from .models import Subscriber
@@ -16,12 +18,13 @@ SUBSCRIBE_MESSAGE = {
 }
 
 
-class SubscribeView(APIView):
+class SubscribeView(PublicAPIMixin, APIView):
     """Same response whether or not the address is new, so it cannot be used to probe the list."""
 
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "forms"
 
+    @extend_schema(request=SubscribeSerializer, responses={202: DetailSerializer})
     def post(self, request):
         serializer = SubscribeSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -38,9 +41,10 @@ def _find(token):
     return Subscriber.objects.filter(token=token).first()
 
 
-class ConfirmView(APIView):
+class ConfirmView(PublicAPIMixin, APIView):
     """POST only: email scanners pre-fetch GET links and would confirm on the user's behalf."""
 
+    @extend_schema(request=None, responses={200: DetailSerializer, 404: DetailSerializer})
     def post(self, request, token):
         sub = _find(token)
         if sub is None or sub.unsubscribed_at:
@@ -50,9 +54,10 @@ class ConfirmView(APIView):
         return Response({"detail": "Your subscription is confirmed. Thank you!"})
 
 
-class UnsubscribeView(APIView):
+class UnsubscribeView(PublicAPIMixin, APIView):
     """POST only (also the RFC 8058 one-click endpoint). Idempotent."""
 
+    @extend_schema(request=None, responses={200: DetailSerializer, 404: DetailSerializer})
     def post(self, request, token):
         sub = _find(token)
         if sub is None:

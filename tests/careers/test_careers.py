@@ -83,12 +83,15 @@ def test_resume_download_is_staff_only(client, admin_client, post, site_setting,
     assert "attachment" in res["Content-Disposition"]
 
 
-def test_non_staff_user_cannot_download(client, post, site_setting, pdf):
+def test_resume_download_requires_view_permission(client, post, site_setting, pdf):
     post(URL, form(pdf))
     pk = CareerApplication.objects.get().pk
-    get_user_model().objects.create_user("plain", password="x")
-    client.login(username="plain", password="x")
-    assert client.get(f"/admin/careers/careerapplication/{pk}/resume/").status_code == 302
+    url = f"/admin/careers/careerapplication/{pk}/resume/"
+    user = get_user_model().objects.create_user("nobody", password="s3cret-pass-123", role="viewer")
+    client.login(username="nobody", password="s3cret-pass-123")
+    assert client.get(url).status_code == 200  # a Viewer may read applications, so may download
+    user.groups.clear()  # a staff account with no permissions at all
+    assert client.get(url).status_code == 404
 
 
 def test_resume_not_reachable_via_media_url(client, post, site_setting, pdf):

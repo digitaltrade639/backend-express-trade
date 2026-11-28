@@ -1,6 +1,8 @@
 from rest_framework import viewsets
-from rest_framework.decorators import api_view
 from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.common.api import PublicAPIMixin
 
 from .models import Banner, Page, SiteSetting, Testimonial
 from .serializers import (
@@ -11,25 +13,27 @@ from .serializers import (
 )
 
 
-class BannerViewSet(viewsets.ReadOnlyModelViewSet):
+class BannerViewSet(PublicAPIMixin, viewsets.ReadOnlyModelViewSet):
     queryset = Banner.objects.filter(is_active=True)
     serializer_class = BannerSerializer
     pagination_class = None
 
 
-class TestimonialViewSet(viewsets.ReadOnlyModelViewSet):
+class TestimonialViewSet(PublicAPIMixin, viewsets.ReadOnlyModelViewSet):
     queryset = Testimonial.objects.filter(is_active=True)
     serializer_class = TestimonialSerializer
     pagination_class = None
 
 
-class PageViewSet(viewsets.ReadOnlyModelViewSet):
+class PageViewSet(PublicAPIMixin, viewsets.ReadOnlyModelViewSet):
     queryset = Page.objects.filter(is_published=True)
     serializer_class = PageSerializer
     lookup_field = "slug"
     pagination_class = None
 
 
-@api_view(["GET"])
-def site_settings(request):
-    return Response(SiteSettingSerializer(SiteSetting.load()).data)
+class SiteSettingView(PublicAPIMixin, APIView):
+    serializer_class = SiteSettingSerializer
+
+    def get(self, request):
+        return Response(SiteSettingSerializer(SiteSetting.load()).data)

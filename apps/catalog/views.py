@@ -2,12 +2,14 @@ from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import viewsets
 from rest_framework.filters import OrderingFilter
 
+from apps.common.api import PublicAPIMixin
+
 from .filters import ProductFilter
 from .models import Category, Product
 from .serializers import CategorySerializer, ProductDetailSerializer, ProductListSerializer
 
 
-class CategoryViewSet(viewsets.ReadOnlyModelViewSet):
+class CategoryViewSet(PublicAPIMixin, viewsets.ReadOnlyModelViewSet):
     """Top-level categories with their subcategories nested."""
 
     serializer_class = CategorySerializer
@@ -18,7 +20,7 @@ class CategoryViewSet(viewsets.ReadOnlyModelViewSet):
         return Category.objects.filter(is_active=True, parent__isnull=True).prefetch_related("children")
 
 
-class ProductViewSet(viewsets.ReadOnlyModelViewSet):
+class ProductViewSet(PublicAPIMixin, viewsets.ReadOnlyModelViewSet):
     lookup_field = "slug"
     filterset_class = ProductFilter
     filter_backends = [DjangoFilterBackend, OrderingFilter]

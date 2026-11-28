@@ -1,3 +1,4 @@
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from .models import Banner, Page, SiteSetting, Testimonial
@@ -32,6 +33,7 @@ class SiteSettingSerializer(serializers.ModelSerializer):
         fields = ["whatsapp_number", "whatsapp_url", "contact_email", "mailto_url",
                   "contact_phone", "address", "ambiance_url", "ga4_measurement_id"]
 
+    @extend_schema_field(serializers.CharField())
     def get_whatsapp_url(self, obj):
         if not obj.whatsapp_number:
             return ""
@@ -41,5 +43,6 @@ class SiteSettingSerializer(serializers.ModelSerializer):
         text = f"?text={quote(obj.whatsapp_message)}" if obj.whatsapp_message else ""
         return f"https://wa.me/{number}{text}"
 
+    @extend_schema_field(serializers.CharField())
     def get_mailto_url(self, obj):
         return f"mailto:{obj.contact_email}" if obj.contact_email else ""

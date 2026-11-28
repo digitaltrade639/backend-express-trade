@@ -8,7 +8,7 @@ import logging
 from concurrent.futures import ThreadPoolExecutor
 
 from django.conf import settings
-from django.db import close_old_connections, transaction
+from django.db import connections, transaction
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +31,7 @@ def _run(func, args, kwargs, in_thread=False):
         logger.exception("Background task %s failed", getattr(func, "__name__", func))
     finally:
         if in_thread:
-            close_old_connections()  # each worker thread owns its own DB connection
+            connections.close_all()  # pool threads must not keep idle DB connections open
 
 
 def run_in_background(func, *args, **kwargs):

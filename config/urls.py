@@ -11,10 +11,8 @@ def health(_request):
 
 
 urlpatterns = [
-    path("admin/", admin.site.urls),
+    path(settings.ADMIN_URL, admin.site.urls),
     path("health/", health),
-    path("api/v1/schema/", SpectacularAPIView.as_view(), name="schema"),
-    path("api/v1/docs/", SpectacularSwaggerView.as_view(url_name="schema")),
     path("api/v1/", include("apps.catalog.urls")),
     path("api/v1/", include("apps.content.urls")),
     path("api/v1/", include("apps.visitors.urls")),
@@ -25,3 +23,8 @@ urlpatterns = [
 ]
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+if settings.ENABLE_API_DOCS:
+    urlpatterns += [
+        path("api/v1/schema/", SpectacularAPIView.as_view(), name="schema"),
+        path("api/v1/docs/", SpectacularSwaggerView.as_view(url_name="schema")),
+    ]

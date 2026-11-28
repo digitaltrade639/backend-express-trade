@@ -1,5 +1,7 @@
 from django.contrib import admin
 
+from apps.common.admin import RichTextAdminMixin
+
 from .models import (
     Category,
     Product,
@@ -11,7 +13,8 @@ from .models import (
 
 
 @admin.register(Category)
-class CategoryAdmin(admin.ModelAdmin):
+class CategoryAdmin(RichTextAdminMixin, admin.ModelAdmin):
+    rich_text_fields = ("description",)
     list_display = ("name", "parent", "order", "is_active")
     list_filter = ("is_active", "parent")
     search_fields = ("name",)
@@ -39,7 +42,8 @@ class DocumentInline(admin.TabularInline):
 
 
 @admin.register(Product)
-class ProductAdmin(admin.ModelAdmin):
+class ProductAdmin(RichTextAdminMixin, admin.ModelAdmin):
+    rich_text_fields = ("description",)
     list_display = ("name", "category", "vertical", "is_published", "is_featured", "updated_at")
     list_filter = ("is_published", "is_featured", "vertical", "category")
     search_fields = ("name", "short_description")

@@ -3,8 +3,12 @@ from django.db import models
 from django.utils import timezone
 from django.utils.text import slugify
 
+from apps.common.files import validate_pdf
+from apps.common.html import clean_html
 from apps.common.images import optimise_image
 from apps.common.models import TimeStampedModel
+
+THUMBNAIL_SIDE = 480  # listing cards; full images are served by the detail endpoint
 
 
 def _unique_slug(instance, source, field="slug"):
@@ -55,6 +59,7 @@ class Category(TimeStampedModel):
     def save(self, *args, **kwargs):
         if not self.slug:
             self.slug = _unique_slug(self, self.name)
+        self.description = clean_html(self.description)
         super().save(*args, **kwargs)
 
 
@@ -96,12 +101,14 @@ class Product(TimeStampedModel):
             self.slug = _unique_slug(self, self.name)
         if self.is_published and not self.published_at:
             self.published_at = timezone.now()
+        self.description = clean_html(self.description)
         super().save(*args, **kwargs)
 
 
 class ProductImage(models.Model):
     product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="images")
     image = models.ImageField(upload_to="products/")
+    thumbnail = models.ImageField(upload_to="products/thumbs/", blank=True, editable=False)
     alt = models.CharField(max_length=200, blank=True)
     order = models.PositiveIntegerField(default=0)
     is_primary = models.BooleanField(default=False)
@@ -115,7 +122,9 @@ class ProductImage(models.Model):
     def save(self, *args, **kwargs):
         # Optimise only freshly uploaded files (not already-saved ones).
         if self.image and not self.image._committed:
-            self.image = optimise_image(self.image)
+            source = self.image
+            self.image = optimise_image(source)
+            self.thumbnail = optimise_image(source, max_side=THUMBNAIL_SIDE)
         if not self.alt and self.product_id:
             self.alt = self.product.name
         super().save(*args, **kwargs)
@@ -157,12 +166,8 @@ class ProductDocument(models.Model):
 
     product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="documents")
     title = models.CharField(max_length=150)
-    file = models.FileField(upload_to="product_docs/")
+    file = models.FileField(upload_to="product_docs/", validators=[validate_pdf])
     doc_type = models.CharField(max_length=10, choices=Type.choices, default=Type.DATASHEET)
 
     def __str__(self):
         return self.title
-
-    def clean(self):
-        if self.file and not self.file.name.lower().endswith(".pdf"):
-            raise ValidationError({"file": "Only PDF documents are allowed."})

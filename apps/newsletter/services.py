@@ -1,15 +1,19 @@
 import logging
+import re
 import time
 from datetime import timedelta
 
 from django.conf import settings
-from django.core.mail import EmailMessage
+from django.core.mail import EmailMultiAlternatives
 from django.db import transaction
 from django.db.models import Q
+from django.template.loader import render_to_string
 from django.utils import timezone
+from django.utils.html import linebreaks
 from django.utils.module_loading import import_string
 
 from apps.common.email import clean_header, send_email
+from apps.common.html import clean_html, html_to_text, looks_like_html
 from apps.content.models import SiteSetting
 
 from .models import Campaign, CampaignDelivery, Subscriber
@@ -47,10 +51,14 @@ def request_subscription(email, source="website"):
         return None
     if sub.unsubscribed_at:
         sub.restart_subscription()
-    recently = sub.confirmation_sent_at and timezone.now() - sub.confirmation_sent_at < CONFIRMATION_COOLDOWN
-    sub.consent_at = timezone.now()
+    now = timezone.now()
+    # Cooldown counts from when the email was *queued*, not when it finished sending: sending takes
+    # a moment, and a quick second request (double click) must not queue a second email.
+    recently = sub.confirmation_requested_at and now - sub.confirmation_requested_at < CONFIRMATION_COOLDOWN
+    sub.consent_at = now
     sub.consent_source = source
     if not recently:
+        sub.confirmation_requested_at = now
         sub.confirmation_sent_at = None  # allow send_confirmation to send a fresh email
     sub.save()
     return None if recently else sub
@@ -78,16 +86,28 @@ def send_confirmation(pk):
 
 # ---- campaigns ---------------------------------------------------------------------------
 
+def _absolute_links(html):
+    """Relative links (/products/x) do not work inside an email: point them at the website."""
+    return re.sub(r'href="/(?!/)', f'href="{settings.FRONTEND_URL}/', html)
+
+
 def build_message(campaign, subscriber, *, test=False):
-    footer = ["", "--", "You are receiving this because you subscribed to Express Tradecom product news."]
+    """A multipart email: HTML (campaign body inside a simple layout) plus a plain-text version."""
+    body_html = campaign.body if looks_like_html(campaign.body) else linebreaks(campaign.body)  # older plain-text bodies
+    # Sanitised again here, not only on save: rows written before the editor existed, or by a
+    # bulk update, were never sanitised, and this HTML goes straight into every subscriber's inbox.
+    body_html = _absolute_links(clean_html(body_html))
     address = SiteSetting.load().address.strip()
+    unsubscribe = unsubscribe_page_url(subscriber)
+    html = render_to_string("newsletter/email.html", {
+        "body": body_html, "address": address, "unsubscribe_url": unsubscribe})
+    text_footer = ["", "--", "You are receiving this because you subscribed to Express Tradecom product news."]
     if address:
-        footer.append(" ".join(address.split()))
-    footer.append(f"Unsubscribe: {unsubscribe_page_url(subscriber)}")
-    subject = clean_header(("[TEST] " if test else "") + campaign.subject)
-    return EmailMessage(
-        subject=subject,
-        body=campaign.body + "\n" + "\n".join(footer),
+        text_footer.append(" ".join(address.split()))
+    text_footer.append(f"Unsubscribe: {unsubscribe}")
+    message = EmailMultiAlternatives(
+        subject=clean_header(("[TEST] " if test else "") + campaign.subject),
+        body=html_to_text(body_html) + "\n" + "\n".join(text_footer),
         from_email=settings.DEFAULT_FROM_EMAIL,
         to=[subscriber.email],
         headers={
@@ -95,6 +115,8 @@ def build_message(campaign, subscriber, *, test=False):
             "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
         },
     )
+    message.attach_alternative(html, "text/html")
+    return message
 
 
 def send_test(campaign, email):
@@ -152,6 +174,11 @@ def process_campaign(campaign_id, limit=None):
     if campaign is None:
         return 0
     limit = settings.NEWSLETTER_MAX_PER_RUN if limit is None else limit
+    if settings.NEWSLETTER_MAX_PER_DAY:
+        # Stay under the mail provider's daily quota: the rest simply waits for tomorrow, and is
+        # not counted as a failure (a quota error would burn the retry attempts).
+        sent_today = CampaignDelivery.objects.filter(sent_at__date=timezone.localdate()).count()
+        limit = min(limit, max(settings.NEWSLETTER_MAX_PER_DAY - sent_today, 0))
     stale = timezone.now() - CLAIM_TIMEOUT
     backend, opened, handled = get_backend(), False, 0
     try:

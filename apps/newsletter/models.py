@@ -3,8 +3,10 @@ import secrets
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
+from django.utils.html import format_html
 
 from apps.catalog.models import Product
+from apps.common.html import clean_html
 from apps.common.models import TimeStampedModel
 
 
@@ -26,6 +28,9 @@ class Subscriber(TimeStampedModel):
     consent_source = models.CharField(max_length=30, default="website")
     confirmed_at = models.DateTimeField(null=True, blank=True)
     unsubscribed_at = models.DateTimeField(null=True, blank=True)
+    confirmation_requested_at = models.DateTimeField(
+        null=True, blank=True, editable=False,
+        help_text="When we last queued a confirmation email (set before sending, so quick repeats are ignored)")
     confirmation_sent_at = models.DateTimeField(null=True, blank=True, editable=False)
     confirmation_attempts = models.PositiveSmallIntegerField(default=0, editable=False)
     last_error = models.TextField(blank=True, editable=False)
@@ -65,6 +70,7 @@ class Subscriber(TimeStampedModel):
         self.unsubscribed_at = None
         self.confirmed_at = None
         self.token = new_token()
+        self.confirmation_requested_at = None
         self.confirmation_sent_at = None
         self.confirmation_attempts = 0
         self.last_error = ""
@@ -82,7 +88,10 @@ class Campaign(TimeStampedModel):
         help_text="Announce a product. Leave subject and message blank to auto-fill them.",
     )
     subject = models.CharField(max_length=150, blank=True)
-    body = models.TextField(blank=True, help_text="Plain text. An unsubscribe link and address are added automatically.")
+    body = models.TextField(
+        blank=True,
+        help_text="The email message. An unsubscribe link and your address are added automatically.",
+    )
     ready_to_send = models.BooleanField(
         default=False, help_text="Tick once you have reviewed the text and sent yourself a test."
     )
@@ -103,11 +112,11 @@ class Campaign(TimeStampedModel):
             if not self.subject:
                 self.subject = f"New product: {self.product.name}"
             if not self.body:
-                parts = [f"We have added a new product: {self.product.name}", ""]
+                url = f"{settings.FRONTEND_URL}/products/{self.product.slug}"
+                html = format_html("<p>We have added a new product: <strong>{}</strong></p>", self.product.name)
                 if self.product.short_description:
-                    parts += [self.product.short_description, ""]
-                parts.append(f"View details and enquire: {settings.FRONTEND_URL}/products/{self.product.slug}")
-                self.body = "\n".join(parts)
+                    html += format_html("<p>{}</p>", self.product.short_description)
+                self.body = html + format_html('<p><a href="{}">View details and enquire</a></p>', url)
 
     def clean(self):
         self.fill_defaults()
@@ -117,6 +126,7 @@ class Campaign(TimeStampedModel):
     def save(self, *args, **kwargs):
         if self.status == self.Status.DRAFT:
             self.fill_defaults()
+        self.body = clean_html(self.body)
         super().save(*args, **kwargs)
 
 

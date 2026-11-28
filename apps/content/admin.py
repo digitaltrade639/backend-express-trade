@@ -1,5 +1,7 @@
 from django.contrib import admin
 
+from apps.common.admin import RichTextAdminMixin
+
 from .models import Banner, Page, SiteSetting
 
 
@@ -10,7 +12,8 @@ class BannerAdmin(admin.ModelAdmin):
 
 
 @admin.register(Page)
-class PageAdmin(admin.ModelAdmin):
+class PageAdmin(RichTextAdminMixin, admin.ModelAdmin):
+    rich_text_fields = ("body",)
     list_display = ("title", "slug", "is_published")
     prepopulated_fields = {"slug": ("title",)}
 

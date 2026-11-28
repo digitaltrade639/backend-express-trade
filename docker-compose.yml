@@ -7,12 +7,18 @@ services:
       POSTGRES_DB: etpl
     ports: ["5432:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
+  mailpit:   # development inbox: SMTP on 1025, web UI on http://localhost:8025
+    image: axllent/mailpit
+    ports: ["127.0.0.1:1025:1025", "127.0.0.1:8025:8025"]
   web:
     build: .
     command: python manage.py runserver 0.0.0.0:8000
     env_file: .env
     environment:
       DATABASE_URL: postgres://etpl:etpl@db:5432/etpl
+      EMAIL_BACKEND: django.core.mail.backends.smtp.EmailBackend
+      EMAIL_HOST: mailpit
+      EMAIL_PORT: "1025"
     volumes: [".:/app"]
     ports: ["8000:8000"]
     depends_on: [db]

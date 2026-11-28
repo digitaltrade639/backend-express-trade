@@ -13,5 +13,29 @@ python manage.py runserver
 ```
 Or `docker compose up` (Postgres, web).
 
-Checks: `python -m ruff check .` and `python -m pytest`.
+Checks: `python -m ruff check .` and `python -m pytest` (see Tests below).
 Settings modules: `config.settings.{dev,prod,test}`. API docs at `/api/v1/docs/`.
+
+## Email in development
+Mailpit catches every outgoing email in a local inbox (web UI: http://localhost:8025).
+```
+docker run -d --name etpl_mailpit -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 axllent/mailpit   # or: docker compose up mailpit
+```
+`.env` points Django at it (`EMAIL_BACKEND=...smtp.EmailBackend`, `EMAIL_HOST=localhost`, `EMAIL_PORT=1025`); restart `runserver` after changing `.env`. Check the setup with `python manage.py send_test_email you@example.com`. Without Mailpit running, set `EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend` to print emails in the terminal instead.
+
+## Tests
+All tests live in `tests/`, grouped by app (they never sit inside `apps/`):
+```
+tests/
+  conftest.py           fixtures shared by every app (site settings, product, post helper, ...)
+  helpers.py            data builders shared by several test packages
+  accounts/  catalog/  careers/  common/  content/  enquiries/  newsletter/  visitors/
+  acceptance/           end-to-end walkthroughs of the PRD section 14 checklist (span several apps)
+```
+```bash
+python -m pytest -q                         # everything
+python -m pytest -q tests/newsletter        # one app
+python -m pytest -q tests/enquiries/test_meetings.py::test_instant_request_is_urgent_and_ignores_time
+python -m pytest -q -k "unsubscribe"        # by name
+```
+`tests/<app>/conftest.py` holds fixtures that only that app needs and may override the shared ones. Tests use `config.settings.test` (in-memory email, no real SMTP, independent of your `.env`). Put a new app's tests in `tests/<app>/test_*.py` with an `__init__.py` in the folder.

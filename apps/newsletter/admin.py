@@ -1,14 +1,22 @@
 import csv
 
+from django.conf import settings
 from django.contrib import admin, messages
 from django.db import transaction
 from django.db.models import Count, Q
 from django.http import HttpResponse
 
+from apps.common.admin import RichTextAdminMixin
 from apps.common.background import run_in_background
 
 from .models import Campaign, Subscriber
-from .services import check_can_start, process_campaign, send_test, start_campaign
+from .services import (
+    check_can_start,
+    process_campaign,
+    send_confirmation,
+    send_test,
+    start_campaign,
+)
 
 
 def _csv_safe(value):
@@ -22,10 +30,10 @@ class SubscriberAdmin(admin.ModelAdmin):
     """Subscribers can only join through the double opt-in flow (or the import command), so
     staff cannot add them here. Deleting is allowed for erasure requests."""
 
-    list_display = ("email", "state", "consent_at", "confirmed_at", "unsubscribed_at")
+    list_display = ("email", "state", "confirmation_email", "consent_at", "confirmed_at", "unsubscribed_at")
     list_filter = ("created_at",)
     search_fields = ("email",)
-    actions = ["export_active_csv"]
+    actions = ["export_active_csv", "resend_confirmation"]
     date_hierarchy = "created_at"
 
     def has_add_permission(self, request):
@@ -37,6 +45,35 @@ class SubscriberAdmin(admin.ModelAdmin):
     @admin.display(description="Status")
     def state(self, obj):
         return obj.status
+
+    @admin.display(description="Confirmation email")
+    def confirmation_email(self, obj):
+        if obj.is_active:
+            return "confirmed"
+        if obj.unsubscribed_at:
+            return "-"
+        if obj.confirmation_sent_at:
+            return "sent, waiting for the visitor to click"
+        if obj.last_error:
+            return f"NOT SENT: {obj.last_error[:90]}"
+        return "queued"
+
+    def has_resend_permission(self, request):
+        return request.user.has_perm("newsletter.change_subscriber")
+
+    @admin.action(description="Resend the confirmation email (pending subscribers)", permissions=["resend"])
+    def resend_confirmation(self, request, queryset):
+        sent = failed = 0
+        for sub in queryset.filter(confirmed_at__isnull=True, unsubscribed_at__isnull=True):
+            Subscriber.objects.filter(pk=sub.pk).update(confirmation_sent_at=None, last_error="")
+            send_confirmation(sub.pk)
+            if Subscriber.objects.get(pk=sub.pk).confirmation_sent_at:
+                sent += 1
+            else:
+                failed += 1
+        level = messages.ERROR if failed else messages.SUCCESS
+        self.message_user(request, f"Confirmation sent to {sent}; failed for {failed} "
+                                   "(see the 'Confirmation email' column for the reason).", level)
 
     @admin.action(description="Export confirmed subscribers (CSV)")
     def export_active_csv(self, request, queryset):
@@ -50,7 +87,8 @@ class SubscriberAdmin(admin.ModelAdmin):
 
 
 @admin.register(Campaign)
-class CampaignAdmin(admin.ModelAdmin):
+class CampaignAdmin(RichTextAdminMixin, admin.ModelAdmin):
+    rich_text_fields = ("body",)
     list_display = ("__str__", "product", "status", "ready_to_send", "recipients", "sent", "failed",
                     "started_at", "finished_at")
     list_filter = ("status",)
@@ -107,8 +145,12 @@ class CampaignAdmin(admin.ModelAdmin):
                 continue
             count = start_campaign(campaign)
             transaction.on_commit(lambda pk=campaign.pk: run_in_background(process_campaign, pk))
+            note = ""
+            daily = settings.NEWSLETTER_MAX_PER_DAY
+            if daily and count > daily:
+                note = f" The daily limit is {daily}, so it will take about {-(-count // daily)} days."
             self.message_user(
-                request, f"'{campaign}' is sending to {count} subscriber(s).", messages.SUCCESS)
+                request, f"'{campaign}' is sending to {count} subscriber(s).{note}", messages.SUCCESS)
 
     @admin.action(description="Cancel sending (stops remaining emails)")
     def cancel_campaigns(self, request, queryset):

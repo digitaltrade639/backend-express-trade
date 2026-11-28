@@ -11,6 +11,9 @@ SECRET_KEY = env("SECRET_KEY")
 DEBUG = env("DEBUG")
 ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=[])
 
+# The admin URL is configurable so it is not the default /admin/ that scanners probe.
+ADMIN_URL = env("ADMIN_URL", default="admin/")
+
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",
@@ -23,6 +26,7 @@ INSTALLED_APPS = [
     "corsheaders",
     "django_filters",
     "drf_spectacular",
+    "tinymce",
     # local
     "apps.accounts",
     "apps.catalog",
@@ -40,6 +44,8 @@ MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
+    "django.middleware.http.ConditionalGetMiddleware",  # ETag / 304 for repeat GETs
+    "apps.common.middleware.AdminLoginThrottleMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
@@ -67,12 +73,17 @@ WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
 DATABASES = {"default": env.db("DATABASE_URL")}
+DATABASES["default"]["CONN_MAX_AGE"] = env.int("CONN_MAX_AGE", default=60)
+DATABASES["default"]["CONN_HEALTH_CHECKS"] = True
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 AUTH_USER_MODEL = "accounts.User"
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
-    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
+    {
+        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        "OPTIONS": {"min_length": 12},
+    },
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
@@ -92,16 +103,27 @@ REST_FRAMEWORK = {
     "DEFAULT_FILTER_BACKENDS": ["django_filters.rest_framework.DjangoFilterBackend"],
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,
-    "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.AnonRateThrottle"],
-    "DEFAULT_THROTTLE_RATES": {"anon": "120/min", "forms": "10/hour"},
+    # Deny by default: no authentication on the API and admin-only permission. Public views opt in
+    # via apps.common.api.PublicAPIMixin. (Staff use the Django admin, not the API.)
+    "DEFAULT_AUTHENTICATION_CLASSES": [],
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAdminUser"],
+    # Only public *writes* are throttled. Reads are cheap and cacheable, and a server-rendered
+    # frontend would share a single IP, so a per-IP read limit could take the site down.
+    "DEFAULT_THROTTLE_RATES": {"forms": env("THROTTLE_FORMS", default="10/hour")},
     # Behind nginx every request comes from the proxy; set NUM_PROXIES=1 in production
     # so throttling uses the real client IP from X-Forwarded-For.
     "NUM_PROXIES": env.int("NUM_PROXIES", default=None),
 }
 
-# Throttle state lives in per-process memory, so with N gunicorn workers the effective
-# limit is up to N times the configured rate. Acceptable for this site's volume.
-CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+# File-based so throttle counters are shared by all gunicorn workers (locmem would give each
+# worker its own counter). The directory must be writable by the app user.
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+        "LOCATION": env("CACHE_DIR", default=str(BASE_DIR / ".cache")),
+    }
+}
+PUBLIC_CACHE_SECONDS = env.int("PUBLIC_CACHE_SECONDS", default=60)  # Cache-Control on public GETs
 
 # Max retries for failed enquiry/application emails (see retry_failed_deliveries)
 DELIVERY_MAX_ATTEMPTS = env.int("DELIVERY_MAX_ATTEMPTS", default=5)
@@ -110,6 +132,8 @@ RESUME_MAX_BYTES = 5 * 1024 * 1024
 # Used to build WhatsApp links when a visitor gives a 10-digit local number
 DEFAULT_COUNTRY_CODE = env("DEFAULT_COUNTRY_CODE", default="91")
 MEETING_MAX_DAYS_AHEAD = 90
+
+ENABLE_API_DOCS = env.bool("ENABLE_API_DOCS", default=False)  # Swagger UI; off in production
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "Express Tradecom API",
@@ -140,6 +164,13 @@ EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", default=False)
 EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=False)
 EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
 EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
+if EMAIL_HOST.endswith("gmail.com"):
+    # Google shows app passwords as "abcd efgh ijkl mnop"; the spaces are not part of the password.
+    EMAIL_HOST_PASSWORD = EMAIL_HOST_PASSWORD.replace(" ", "")
+# Never wait forever on a mail server: a hung connection would block a background thread.
+EMAIL_TIMEOUT = env.int("EMAIL_TIMEOUT", default=20)
+# Error emails and Django system mail use the same sender as everything else.
+SERVER_EMAIL = env("SERVER_EMAIL", default=DEFAULT_FROM_EMAIL)
 
 # Newsletter
 # Links in emails point at the Nuxt frontend (pages) and the API (one-click unsubscribe).
@@ -148,4 +179,50 @@ API_BASE_URL = env("API_BASE_URL", default="http://localhost:8000").rstrip("/")
 NEWSLETTER_BACKEND = "apps.newsletter.backends.SMTPBackend"
 # Cap per run (cron every 10 min) so we stay under the SMTP provider's sending limits.
 NEWSLETTER_MAX_PER_RUN = env.int("NEWSLETTER_MAX_PER_RUN", default=200)
+# Daily cap for newsletter emails (0 = no cap). Gmail allows about 500/day, Google Workspace about
+# 2000/day, and enquiry emails count towards the same quota, so leave headroom (e.g. 400 / 1500).
+NEWSLETTER_MAX_PER_DAY = env.int("NEWSLETTER_MAX_PER_DAY", default=0)
 NEWSLETTER_SEND_INTERVAL = env.float("NEWSLETTER_SEND_INTERVAL", default=0.3)  # seconds between emails
+
+# Admin sessions: shorter than Django's 2-week default
+SESSION_COOKIE_AGE = 60 * 60 * 12
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+X_FRAME_OPTIONS = "DENY"
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "same-origin"
+ADMIN_LOGIN_MAX_ATTEMPTS = env.int("ADMIN_LOGIN_MAX_ATTEMPTS", default=10)  # per IP per 15 minutes
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"plain": {"format": "%(asctime)s %(levelname)s %(name)s: %(message)s"}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "plain"}},
+    "root": {"handlers": ["console"], "level": env("LOG_LEVEL", default="INFO")},
+    "loggers": {"django.security": {"level": "WARNING"}},
+}
+
+# Rich-text editor for staff (admin only). The toolbar is limited to formatting that survives
+# our server-side sanitiser (apps/common/html.py); anything else would be silently stripped.
+TINYMCE_DEFAULT_CONFIG = {
+    "license_key": "gpl",  # TinyMCE 7 is GPL-2.0-or-later; see docs/development/00-overview.md
+    "promotion": False,
+    "branding": False,  # hides the "Build with TinyMCE" label (GPL licence has no branding clause)
+    "menubar": False,
+    "height": 360,
+    "width": "100%",
+    "plugins": "lists link table autoresize",
+    "toolbar": "undo redo | blocks | bold italic underline strikethrough | bullist numlist "
+               "| blockquote link table | removeformat",
+    "block_formats": "Paragraph=p; Heading 2=h2; Heading 3=h3; Heading 4=h4",
+    # Emit semantic tags, not inline styles (inline styles would be stripped on save).
+    "formats": {"underline": {"inline": "u"}, "strikethrough": {"inline": "s"}},
+    "entity_encoding": "raw",
+    "relative_urls": False,
+    "convert_urls": False,
+    "link_default_target": "",
+    "target_list": False,
+    "link_assume_external_targets": "https",
+    "paste_data_images": False,
+    "browser_spellcheck": True,
+}

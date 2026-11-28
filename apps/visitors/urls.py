@@ -1,5 +1,5 @@
 from django.urls import path
 
-from .views import visitor_types
+from .views import VisitorTypesView
 
-urlpatterns = [path("visitor-types/", visitor_types)]
+urlpatterns = [path("visitor-types/", VisitorTypesView.as_view())]

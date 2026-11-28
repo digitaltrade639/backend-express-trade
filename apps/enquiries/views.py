@@ -3,6 +3,7 @@ from rest_framework.generics import CreateAPIView
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 
+from apps.common.api import PublicAPIMixin, detail_response
 from apps.common.background import run_in_background
 
 from .delivery import deliver
@@ -16,13 +17,14 @@ from .serializers import (
 THANKS = {"detail": "Thank you. Your enquiry has been received and our team will get back to you."}
 
 
-class PublicFormView(CreateAPIView):
+class PublicFormView(PublicAPIMixin, CreateAPIView):
     """Anonymous form endpoint: throttled, honeypot-protected, saves then emails in the background."""
 
     throttle_scope = "forms"
     throttle_classes = [ScopedRateThrottle]
     success_message = THANKS
 
+    @detail_response(201)
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)

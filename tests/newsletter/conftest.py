@@ -1,14 +1,17 @@
+"""Newsletter fixtures. `post` and `product` deliberately differ from the shared ones in tests/conftest.py:
+JSON bodies by default, and a product with a short description (used in campaign auto-fill)."""
 import pytest
 from django.core.cache import cache
 from django.utils import timezone
 
 from apps.catalog.models import Category, Product
 from apps.newsletter.models import Subscriber
+from tests.newsletter.helpers import FlakyBackend
 
 
 @pytest.fixture(autouse=True)
 def _clear_cache():
-    cache.clear()
+    cache.clear()  # (the shared conftest does this too; kept so this package is self-contained)
 
 
 @pytest.fixture
@@ -39,3 +42,12 @@ def make_subscriber(db):
         return Subscriber.objects.create(email=email, **kw)
 
     return _make
+
+
+@pytest.fixture
+def flaky(settings):
+    settings.NEWSLETTER_BACKEND = "tests.newsletter.helpers.FlakyBackend"
+    FlakyBackend.FAIL, FlakyBackend.SENT = set(), []
+    yield FlakyBackend
+    FlakyBackend.FAIL, FlakyBackend.SENT = set(), []
+

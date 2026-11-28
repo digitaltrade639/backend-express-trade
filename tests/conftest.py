@@ -1,3 +1,4 @@
+"""Fixtures shared by every app's tests. An app's own tests/<app>/conftest.py can override any of them."""
 import pytest
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -8,6 +9,7 @@ from apps.content.models import SiteSetting
 
 @pytest.fixture(autouse=True)
 def _clear_throttle_cache():
+    """Rate-limit counters live in the cache; start every test with a clean slate."""
     cache.clear()
 
 

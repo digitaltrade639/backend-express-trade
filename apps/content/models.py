@@ -1,9 +1,10 @@
-from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import models
 
+from apps.common.html import clean_html
 from apps.common.images import optimise_image
 from apps.common.models import TimeStampedModel
+from apps.common.validators import validate_absolute_http_url, validate_site_link
 
 
 class OptimisedImageMixin:
@@ -30,7 +31,10 @@ class Banner(OptimisedImageMixin, TimeStampedModel):
     image_mobile = models.ImageField(upload_to="banners/", blank=True)
     alt = models.CharField(max_length=200, blank=True)
     button_label = models.CharField(max_length=40, blank=True)
-    link_url = models.CharField(max_length=300, blank=True, help_text="Relative path or full URL")
+    link_url = models.CharField(
+        max_length=300, blank=True, validators=[validate_site_link],
+        help_text="A path like /products, or a full https:// URL",
+    )
     order = models.PositiveIntegerField(default=0)
     is_active = models.BooleanField(default=True)
 
@@ -39,10 +43,6 @@ class Banner(OptimisedImageMixin, TimeStampedModel):
 
     def __str__(self):
         return self.title
-
-    def clean(self):
-        if self.link_url and not self.link_url.startswith(("/", "http://", "https://")):
-            raise ValidationError({"link_url": "Use a path starting with / or a full http(s) URL."})
 
 
 class Testimonial(TimeStampedModel):
@@ -73,8 +73,8 @@ class Page(OptimisedImageMixin, TimeStampedModel):
     subtitle = models.CharField(max_length=250, blank=True)
     hero_image = models.ImageField(upload_to="pages/", blank=True)
     body = models.TextField(blank=True, help_text="Page content (HTML allowed).")
-    redirect_url = models.URLField(
-        blank=True,
+    redirect_url = models.CharField(
+        max_length=300, blank=True, validators=[validate_absolute_http_url],
         help_text="If set, the site should send visitors here (e.g. an Ambiance subdomain).",
     )
     is_published = models.BooleanField(default=True)
@@ -83,6 +83,10 @@ class Page(OptimisedImageMixin, TimeStampedModel):
 
     class Meta:
         ordering = ["slug"]
+
+    def save(self, *args, **kwargs):
+        self.body = clean_html(self.body)
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return self.title
@@ -112,7 +116,7 @@ class SiteSetting(TimeStampedModel):
         "Falls back to the enquiry recipients."
     )
     ambiance_url = models.CharField(
-        max_length=300, blank=True, default="/ambiance",
+        max_length=300, blank=True, default="/ambiance", validators=[validate_site_link],
         help_text="Where the Ambiance link points (a page path, or a subdomain URL).",
     )
     ga4_measurement_id = models.CharField(max_length=20, blank=True, help_text="e.g. G-XXXXXXXXXX")
@@ -146,5 +150,6 @@ class SiteSetting(TimeStampedModel):
 
     @classmethod
     def load(cls):
-        obj, _ = cls.objects.get_or_create(pk=1)
-        return obj
+        """The settings row, or an unsaved default instance if none exists yet. Reading never
+        writes (this backs a public GET); `save()` always targets the single row (pk=1)."""
+        return cls.objects.filter(pk=1).first() or cls()
