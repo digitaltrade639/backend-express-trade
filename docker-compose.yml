@@ -1,0 +1,20 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: etpl
+      POSTGRES_PASSWORD: etpl
+      POSTGRES_DB: etpl
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+  web:
+    build: .
+    command: python manage.py runserver 0.0.0.0:8000
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://etpl:etpl@db:5432/etpl
+    volumes: [".:/app"]
+    ports: ["8000:8000"]
+    depends_on: [db]
+volumes:
+  pgdata:
