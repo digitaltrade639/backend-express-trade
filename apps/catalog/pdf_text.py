@@ -1,6 +1,10 @@
-"""Read the text out of product PDFs so the product search can match their content."""
+"""Read the text out of product PDFs (text layer, plus OCR for image-only pages) so the product search can match their content."""
 import logging
+import os
 import re
+import shutil
+import subprocess
+import tempfile
 import time
 from io import BytesIO
 
@@ -18,8 +22,13 @@ MAX_CHARS = 1_000_000
 MAX_IMAGES = 60  # per PDF
 MIN_IMAGE_SIDE = 40  # skip tiny decorations / bullets
 MAX_IMAGE_PIXELS = 25_000_000  # skip huge scans: decoding them can exhaust a small server's memory
-IMAGE_TIME_BUDGET = 90  # seconds; the image pass stops here and keeps what it has so far
+IMAGE_TIME_BUDGET = 150  # seconds; the image + OCR pass stops here and keeps what it has so far
 HTML_IMAGE_SIDE = 1400
+OCR_DPI = 150
+OCR_MAX_PAGES = 40
+OCR_MIN_TEXT = 40  # a page with fewer real characters than this is treated as an image and read with OCR
+OCR_TIMEOUT = 60  # seconds per page, per tool
+OCR_LANG = os.environ.get("OCR_LANG", "eng")
 
 
 def html_dir(document_id):
@@ -36,7 +45,7 @@ def clear_html_images(document_id):
         default_storage.delete(f"{path}/{name}")
 
 
-BULLET = re.compile(r"^(?:[\u2022\u25cf\u25aa\u25a0\u25ba\u2043\u00b7\u2713\u2714*\-\u2013]|\d{1,2}[.)])\s+(.+)$")
+BULLET = re.compile(r"^(?:[\u2022\u25cf\u25aa\u25a0\u25ba\u2043\u00b7\u2713\u2714*+\-\u2013]|\d{1,2}[.)])\s+(.+)$")
 SPEC = re.compile(r"^[A-Za-z0-9][\w /().%&+-]{1,40}:\s*\S.{0,110}$")
 MAX_POINTS = 300
 
@@ -52,10 +61,24 @@ NOISE_PATTERNS = [
     re.compile(r"\+?\d[\d\s()/-]{7,}\d"),                                  # phone-like number run
     re.compile(
         r"^(?:ph|phone|tel|telephone|mob|mobile|fax|e-?mail|website|web|toll[\s-]*free(?:\s*no\.?)?|"
-        r"address|regd\.?\s*office|corporate\s*office|customer\s*care|helpline|cin|gst(?:in)?)\b",
+        r"address|reg(?:d|istered)\.?\s*office|corporate\s*office|customer\s*care|helpline|cin|gst(?:in)?)\b",
         re.I,
     ),
+    re.compile(r"\b\d{6}\b"),                                               # postal (PIN) code
+    re.compile(
+        r"\b(?:showrooms?|sales\s*offices?|service\s*(?:centres?|centers?)|branch(?:es)?\s*offices?|"
+        r"dealers?|distributors?|locations?|our\s*offices?|find\s*us|store\s*locator)\b", re.I),
+    re.compile(r"\b(?:floor|building|road|nagar|marg|street|plot\s*no|sector)\b.*\d", re.I),  # street address
 ]
+CITIES = {
+    "ahmedabad", "bengaluru", "bangalore", "bhopal", "bhubaneswar", "chandigarh", "chennai", "coimbatore",
+    "cuttack", "dehradun", "delhi", "new delhi", "ernakulam", "kochi", "cochin", "faridabad", "ghaziabad",
+    "goa", "gurgaon", "gurugram", "guwahati", "hyderabad", "indore", "jaipur", "jalandhar", "kanpur",
+    "kolkata", "calcutta", "lucknow", "ludhiana", "madurai", "mangalore", "mumbai", "nagpur", "nashik",
+    "noida", "patna", "pune", "raipur", "ranchi", "surat", "thane", "thiruvananthapuram", "trivandrum",
+    "vadodara", "varanasi", "vijayawada", "visakhapatnam", "vizag", "bhilai", "siliguri", "agra",
+    "amritsar", "jammu", "srinagar", "shimla", "mysore", "mysuru", "hubli", "kozhikode", "thrissur",
+}
 GENERIC_HEADINGS = {
     "about", "about us", "about the company", "company profile", "contact", "contact us", "contents",
     "table of contents", "index", "introduction", "overview", "disclaimer", "note", "notes", "terms",
@@ -66,9 +89,25 @@ GENERIC_HEADINGS = {
 
 def is_noise(line):
     """True for contact details and generic headings (About, Contact Us, ...) that should not be searchable."""
-    if line.strip(" :.-").lower() in GENERIC_HEADINGS:
+    if line.strip(" :.-").lower() in GENERIC_HEADINGS | CITIES:
         return True
     return any(pattern.search(line) for pattern in NOISE_PATTERNS)
+
+
+JUNK_TITLES = re.compile(r"^(?:untitled|document\d*|microsoft word.*|new document|slide \d+|\S+\.(?:pdf|docx?|indd|cdr|psd|ai))$", re.I)
+CONTACT_KEYWORD = re.compile(r"\b(?:tel|ph|phone|mob|mobile|fax|toll|helpline|customer care)\b", re.I)
+
+
+def is_junk_title(title):
+    """Metadata titles left by design tools ("untitled", "Document1", a file name) are not real titles."""
+    return bool(JUNK_TITLES.match(title.strip()))
+
+
+def is_contact_line(line):
+    """Contact details / address lines to leave out of the HTML (digit runs alone may be spec tables)."""
+    if NOISE_PATTERNS[0].search(line) or NOISE_PATTERNS[1].search(line) or NOISE_PATTERNS[3].search(line):
+        return True
+    return bool(NOISE_PATTERNS[2].search(line) and CONTACT_KEYWORD.search(line))
 
 
 def _clean(line):
@@ -146,6 +185,8 @@ def _blocks(text, headings=()):
         paragraph = []
         for line in block.splitlines():
             line = _clean(line)
+            if line and is_contact_line(line):
+                continue
             if line in headings:
                 if paragraph:
                     yield "p", " ".join(paragraph)
@@ -155,6 +196,39 @@ def _blocks(text, headings=()):
                 paragraph.append(line)
         if paragraph:
             yield "p", " ".join(paragraph)
+
+
+def ocr_available():
+    return bool(shutil.which("pdftoppm") and shutil.which("tesseract"))
+
+
+def _ocr_lines(text):
+    """Drop OCR garbage (stray symbols from photos/textures); keep lines that look like words."""
+    out = []
+    for line in text.splitlines():
+        line = _clean(line)
+        letters = sum(c.isalpha() for c in line)
+        if len(line) >= 3 and letters >= 3 and letters / len(line) >= 0.6:
+            out.append(line)
+    return "\n".join(out)
+
+
+def _ocr_page(pdf_path, page_no):
+    """OCR one PDF page (pdftoppm + tesseract). Returns "" when the tools are missing or fail."""
+    with tempfile.TemporaryDirectory() as tmp:
+        base = os.path.join(tmp, "page")
+        try:
+            subprocess.run(
+                ["pdftoppm", "-r", str(OCR_DPI), "-png", "-gray", "-f", str(page_no), "-l", str(page_no),
+                 "-singlefile", pdf_path, base],
+                check=True, capture_output=True, timeout=OCR_TIMEOUT)
+            result = subprocess.run(
+                ["tesseract", base + ".png", "stdout", "-l", OCR_LANG, "--psm", "3"],
+                check=True, capture_output=True, timeout=OCR_TIMEOUT)
+        except (OSError, subprocess.SubprocessError):
+            logger.warning("OCR failed on page %s", page_no)
+            return ""
+    return _ocr_lines(result.stdout.decode("utf-8", "replace"))
 
 
 def _as_png(pil):
@@ -193,22 +267,34 @@ def _save_page_images(page, document_id, page_no, counter, deadline=None):
     return urls
 
 
-def pdf_to_html(file, document_id, images=True, deadline=None):
+def pdf_to_html(file, document_id, images=True, deadline=None, ocr=False):
     """Convert a PDF to simple, safe HTML: one <section> per page with paragraphs and its images.
 
     ``images=False`` skips the (slow, memory-hungry) image pass; ``deadline`` is a time.monotonic() value
-    after which no more images are processed.
+    after which no more images or OCR are processed. ``ocr=True`` reads pages without a text layer
+    (scans, brochures with outlined text) with tesseract, when it is installed.
 
     Returns (html, plain_text, key_points). All text is escaped, so the HTML only contains tags built here.
     """
+    ocr = ocr and ocr_available()
+    ocr_dir = tempfile.mkdtemp(prefix="pdfocr-") if ocr else None
+    try:
+        return _pdf_to_html(file, document_id, images, deadline, ocr_dir)
+    finally:
+        if ocr_dir:
+            shutil.rmtree(ocr_dir, ignore_errors=True)
+
+
+def _pdf_to_html(file, document_id, images, deadline, ocr_dir):
     reader = PdfReader(file)
     if reader.is_encrypted:
         reader.decrypt("")
     if images:
         clear_html_images(document_id)
+    ocr_path, ocr_pages = None, 0
     sections, texts, counter, headings = [], [], [0], []
     title = _clean(str(getattr(reader.metadata, "title", None) or ""))
-    if len(title) >= 3:
+    if len(title) >= 3 and not is_junk_title(title):
         headings.append(title)
     for page_no, page in enumerate(reader.pages[:MAX_PAGES], 1):
         segments = []
@@ -218,11 +304,26 @@ def pdf_to_html(file, document_id, images=True, deadline=None):
                 _segments.append((text, font_size))
 
         raw = page.extract_text(visitor_text=visitor) or ""
-        texts.append(raw)
         page_headings = _heading_lines(segments, _body_size(segments))
-        headings.extend(page_headings)
         heading_set = set(page_headings)
-        body = [f"<{tag}>{escape(t)}</{tag}>" for tag, t in _blocks(raw, heading_set)]
+        blocks = list(_blocks(raw, heading_set))
+        if ocr_dir and ocr_pages < OCR_MAX_PAGES and not (deadline and time.monotonic() > deadline) \
+                and sum(len(t) for _, t in blocks) < OCR_MIN_TEXT:
+            if ocr_path is None:
+                ocr_path = os.path.join(ocr_dir, "doc.pdf")
+                if isinstance(file, (str, os.PathLike)):
+                    shutil.copyfile(file, ocr_path)
+                else:
+                    file.seek(0)
+                    with open(ocr_path, "wb") as out:
+                        out.write(file.read())
+            ocr_pages += 1
+            ocr_text = _ocr_page(ocr_path, page_no)
+            raw = f"{raw}\n\n{ocr_text}" if raw.strip() and ocr_text else (ocr_text or raw)
+            blocks = list(_blocks(raw, heading_set))
+        texts.append(raw)
+        headings.extend(page_headings)
+        body = [f"<{tag}>{escape(t)}</{tag}>" for tag, t in blocks]
         if images:
             body += [f'<img src="{escape(url)}" alt="Page {page_no} image" loading="lazy">'
                      for url in _save_page_images(page, document_id, page_no, counter, deadline)]
@@ -246,6 +347,20 @@ def extract_pdf_text(file) -> str:
             break
     text = "\n".join(parts).replace("\x00", "")
     return re.sub(r"\s+", " ", text).strip()[:MAX_CHARS]
+
+
+def with_title(title, points):
+    """Put the document's own title first in the key points (once)."""
+    title = _clean(title or "")
+    if not title or is_junk_title(title) or is_noise(title):
+        return list(points)
+    return [title] + [p for p in points if p.lower() != title.lower()]
+
+
+def html_with_title(title, html):
+    """Put the document title at the top of the PDF-as-HTML as an <h1> (only when there is content)."""
+    title = _clean(title or "")
+    return f"<h1>{escape(title)}</h1>{html}" if title and html else html
 
 
 def index_document(document_id: int, force: bool = False) -> None:
@@ -276,10 +391,10 @@ def index_document(document_id: int, force: bool = False) -> None:
     except Exception:
         logger.exception("Could not extract text from ProductDocument %s", document_id)
     values = dict(
-        extracted_text=text, html_content=html, text_status=status, text_extracted_at=timezone.now()
+        extracted_text=text, html_content=html_with_title(document.title, html), text_status=status, text_extracted_at=timezone.now()
     )
     if not keep_points:
-        values["key_points"] = "\n".join(points)
+        values["key_points"] = "\n".join(with_title(document.title, points))
     # update() so we do not re-trigger the post_save signal.
     ProductDocument.objects.filter(pk=document_id).update(**values)
     if status == ProductDocument.TextStatus.FAILED:
@@ -289,12 +404,18 @@ def index_document(document_id: int, force: bool = False) -> None:
     try:
         document.file.open("rb")
         try:
-            html_with_images, _, _ = pdf_to_html(
-                document.file, document_id, images=True, deadline=time.monotonic() + IMAGE_TIME_BUDGET
+            html_with_images, ocr_text, ocr_points = pdf_to_html(
+                document.file, document_id, images=True, ocr=True,
+                deadline=time.monotonic() + IMAGE_TIME_BUDGET,
             )
         finally:
             document.file.close()
         extra = {"text_status": ProductDocument.TextStatus.DONE} if html_with_images else {}
-        ProductDocument.objects.filter(pk=document_id).update(html_content=html_with_images, **extra)
+        if ocr_text and len(ocr_text) > len(text):  # OCR found text the text layer did not have
+            extra["extracted_text"] = ocr_text
+            if not keep_points:
+                extra["key_points"] = "\n".join(with_title(document.title, ocr_points))
+        ProductDocument.objects.filter(pk=document_id).update(
+            html_content=html_with_title(document.title, html_with_images), **extra)
     except Exception:
         logger.exception("Image pass failed for ProductDocument %s", document_id)

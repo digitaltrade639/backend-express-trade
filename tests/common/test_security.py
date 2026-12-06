@@ -42,7 +42,7 @@ def test_a_view_without_the_public_mixin_is_closed(rf):
 
 @pytest.mark.parametrize("method", ["post", "put", "patch", "delete"])
 @pytest.mark.parametrize("url", ["/api/v1/products/", "/api/v1/categories/", "/api/v1/banners/",
-                                 "/api/v1/pages/", "/api/v1/testimonials/"])
+                                 "/api/v1/pages/", "/api/v1/testimonials/", "/api/v1/brands/"])
 def test_read_only_endpoints_reject_writes(client, url, method):
     res = getattr(client, method)(url, "{}", content_type="application/json")
     assert res.status_code in (403, 405)

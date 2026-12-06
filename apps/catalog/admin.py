@@ -28,7 +28,7 @@ class CategoryAdmin(RichTextAdminMixin, admin.ModelAdmin):
 @admin.register(Brand)
 class BrandAdmin(RichTextAdminMixin, admin.ModelAdmin):
     rich_text_fields = ("description",)
-    list_display = ("name", "website", "is_active")
+    list_display = ("name", "is_active")
     list_filter = ("is_active",)
     search_fields = ("name",)
     prepopulated_fields = {"slug": ("name",)}

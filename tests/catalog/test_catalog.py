@@ -155,3 +155,15 @@ def test_brand_and_subcategory_on_product(client, tree):
         Product(name="x", category=lighting).full_clean()
     with pytest.raises(ValidationError):  # sub_category must belong to the chosen category
         Product(name="x", category=fans, sub_category=pendant).full_clean()
+
+
+def test_brand_list_and_detail(client):
+    from apps.catalog.models import Brand
+    Brand.objects.create(name="Usha", description="<p>Appliances</p>")
+    Brand.objects.create(name="Havells")
+    Brand.objects.create(name="Hidden", is_active=False)
+    data = client.get("/api/v1/brands/").json()["data"]
+    assert [b["name"] for b in data] == ["Havells", "Usha"]
+    assert set(data[0]) == {"id", "name", "slug", "logo", "description"}
+    assert client.get("/api/v1/brands/usha/").json()["data"]["name"] == "Usha"
+    assert client.get("/api/v1/brands/hidden/").status_code == 404

@@ -4,7 +4,15 @@ from django.utils.html import escape
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from .models import Category, Product, ProductDocument, ProductImage, ProductSpec, ProductVariant
+from .models import (
+    Brand,
+    Category,
+    Product,
+    ProductDocument,
+    ProductImage,
+    ProductSpec,
+    ProductVariant,
+)
 
 
 class SubcategorySerializer(serializers.ModelSerializer):
@@ -24,6 +32,12 @@ class CategorySerializer(serializers.ModelSerializer):
     def get_children(self, obj):
         kids = [c for c in obj.children.all() if c.is_active]
         return SubcategorySerializer(kids, many=True, context=self.context).data
+
+
+class BrandSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Brand
+        fields = ["id", "name", "slug", "logo", "description"]
 
 
 class ProductImageSerializer(serializers.ModelSerializer):
@@ -69,6 +83,11 @@ def pdf_snippet(text, term):
     match = re.search(re.escape(term), text, re.IGNORECASE)
     if not match:
         return None
+    # Keep to the matching line: key points are one per line.
+    line_start = text.rfind("\n", 0, match.start()) + 1
+    line_end = text.find("\n", match.end())
+    text = text[line_start:line_end if line_end != -1 else len(text)]
+    match = re.search(re.escape(term), text, re.IGNORECASE)
     start, end = max(0, match.start() - SNIPPET_CONTEXT), min(len(text), match.end() + SNIPPET_CONTEXT)
     return "".join([
         "…" if start else "",

@@ -55,6 +55,7 @@ def world(product, site_setting):
 @pytest.mark.parametrize("url,message", [
     ("/api/v1/categories/", "Categories retrieved."),
     ("/api/v1/products/", "Products retrieved."),
+    ("/api/v1/brands/", "Brands retrieved."),
     ("/api/v1/banners/", "Banners retrieved."),
     ("/api/v1/pages/", "Pages retrieved."),
     ("/api/v1/testimonials/", "Testimonials retrieved."),
@@ -250,7 +251,7 @@ def test_every_api_route_is_covered_by_the_envelope_tests():
     walk(get_resolver().url_patterns)
     # DRF's automatic API root pages are not public endpoints: they are closed (tested below)
     api = {r for r in routes if r.startswith("api/v1/") and r not in ("api/v1/", "api/v1/<drf_format_suffix:format>")}
-    known = ("categories", "products", "banners", "pages", "testimonials", "site-settings", "visitor-types",
+    known = ("categories", "products", "brands", "banners", "pages", "testimonials", "site-settings", "visitor-types",
              "enquiries/product", "enquiries/contact", "meetings/instant", "meetings/scheduled", "meetings/",
              "careers/apply", "newsletter/subscribe", "newsletter/confirm", "newsletter/unsubscribe", "schema", "docs")
     unknown = [r for r in api if not any(k in r for k in known)]

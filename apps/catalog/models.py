@@ -68,7 +68,6 @@ class Brand(TimeStampedModel):
     slug = models.SlugField(max_length=210, unique=True, blank=True)
     logo = models.ImageField(upload_to="brands/", blank=True)
     description = models.TextField(blank=True)
-    website = models.URLField(blank=True)
     is_active = models.BooleanField(default=True)
 
     class Meta:
@@ -205,7 +204,7 @@ class ProductDocument(models.Model):
         OTHER = "other", "Other"
 
     class TextStatus(models.TextChoices):
-        PENDING = "pending", "Pending"
+        PENDING = "pending", "Extracting…"
         DONE = "done", "Done"
         EMPTY = "empty", "No text found (scanned PDF?)"
         FAILED = "failed", "Failed"
@@ -233,5 +232,9 @@ class ProductDocument(models.Model):
     def save(self, *args, **kwargs):
         if self.file and not self.file._committed:  # new or replaced upload: text must be re-read
             self.text_status = self.TextStatus.PENDING
-            self.extracted_text = self.html_content = self.key_points = ""
+            self.extracted_text = self.html_content = ""
+            from .pdf_text import (
+                with_title,  # the title shows at once; the rest follows when extraction ends
+            )
+            self.key_points = "\n".join(with_title(self.title, []))
         super().save(*args, **kwargs)

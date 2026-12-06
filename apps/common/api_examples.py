@@ -621,3 +621,16 @@ EXAMPLES = {'GET /api/v1/categories/': {'200': {'categories': {'summary': 'Top-l
                                                                                'designation': 'Founder',
                                                                                'text': 'Reliable quality and '
                                                                                        'quick delivery.'}}}}}}
+
+
+_BRAND = {'id': 1, 'name': 'Usha', 'slug': 'usha', 'logo': 'https://api.example.com/media/brands/usha.webp',
+          'description': '<p>Home appliances</p>'}
+EXAMPLES['GET /api/v1/brands/'] = {'200': {'brands': {
+    'summary': 'Active brands, A to Z (use the slug as ?brand= on /products/)',
+    'value': {'status': 'success', 'message': 'Brands retrieved.', 'data': [_BRAND]}}}}
+EXAMPLES['GET /api/v1/brands/{slug}/'] = {
+    '200': {'brand': {'summary': 'One brand',
+                      'value': {'status': 'success', 'message': 'Brand retrieved.', 'data': _BRAND}}},
+    '404': {'not_found': {'summary': 'Unknown or inactive brand',
+                          'value': {'status': 'error', 'message': 'No Brand matches the given query.',
+                                    'errors': None}}}}

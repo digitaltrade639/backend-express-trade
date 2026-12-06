@@ -10,7 +10,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
 from rest_framework.throttling import ScopedRateThrottle
 
-from apps.catalog.models import Category, Product, ProductDocument, ProductImage
+from apps.catalog.models import Brand, Category, Product, ProductDocument, ProductImage
 from apps.common.api_examples import EXAMPLES
 from apps.content.models import Banner, Page, SiteSetting, Testimonial
 from apps.enquiries import services
@@ -93,6 +93,7 @@ def world(settings, tmp_path):
     settings.MEDIA_ROOT = tmp_path
     lighting = Category.objects.create(name="Lighting", description="<p>Lighting</p>")
     pendant = Category.objects.create(name="Pendant Lights", parent=lighting)
+    Brand.objects.create(name="Usha", description="<p>Home appliances</p>")
     product = Product.objects.create(
         name="Modern Ring LED Pendant Light", category=pendant, is_published=True, is_featured=True,
         short_description="A stylish LED pendant.", description="<p>Overview</p>", key_features=["Elegant ring design"],
@@ -122,6 +123,9 @@ def test_catalogue_responses_match_their_documentation(client, world):
     check("GET", "/api/v1/categories/", "200", "categories", client.get("/api/v1/categories/"))
     check("GET", "/api/v1/categories/{slug}/", "200", "category", client.get("/api/v1/categories/lighting/"))
     check("GET", "/api/v1/categories/{slug}/", "404", "not_found", client.get("/api/v1/categories/nope/"))
+    check("GET", "/api/v1/brands/", "200", "brands", client.get("/api/v1/brands/"))
+    check("GET", "/api/v1/brands/{slug}/", "200", "brand", client.get("/api/v1/brands/usha/"))
+    check("GET", "/api/v1/brands/{slug}/", "404", "not_found", client.get("/api/v1/brands/nope/"))
     check("GET", "/api/v1/products/", "200", "page_of_products", client.get("/api/v1/products/"))
     check("GET", "/api/v1/products/", "404", "invalid_page", client.get("/api/v1/products/?page=99"))
     check("GET", "/api/v1/products/{slug}/", "200", "product", client.get(f"/api/v1/products/{slug}/"))

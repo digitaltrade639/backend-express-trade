@@ -3,6 +3,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 # Safe default for a deployed container (HTTPS only, DEBUG off). docker-compose overrides it with
 # the dev settings for local work. Production on Hostinger does not use Docker (config.settings.prod).
 ENV DJANGO_SETTINGS_MODULE=config.settings.staging
+# OCR for image-only product PDFs (apps/catalog/pdf_text.py); indexing still works without them.
+RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-eng \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt

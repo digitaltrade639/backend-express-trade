@@ -198,3 +198,67 @@ def test_contact_details_and_generic_headings_are_not_key_points(client, cat, ad
     doc.refresh_from_db()
     assert doc.key_points.splitlines() == ["Dimmable driver", "Wattage: 12W"]
     assert results(client, "polycab") == [] and results(client, "toll") == []
+
+
+def test_junk_titles_and_contact_lines_are_ignored():
+    from apps.catalog.pdf_text import _blocks, is_contact_line, is_junk_title
+    assert is_junk_title("untitled") and is_junk_title("Document1") and not is_junk_title("Fontana Range")
+    address = "401,4th Floor, Pride Hulkul Building, Lalbagh Road, Bangalore 560027, Tel No: 0880-22223234."
+    assert is_contact_line(address)
+    assert not is_contact_line("Speed 340 350 360 RPM")
+    assert list(_blocks(address + "\n\nSweep 1200 mm")) == [("p", "Sweep 1200 mm")]
+
+
+from io import BytesIO  # noqa: E402
+
+
+def test_ocr_reads_image_only_pages_and_is_skipped_when_tools_are_missing(monkeypatch):
+    from apps.catalog import pdf_text
+    monkeypatch.setattr(pdf_text, "ocr_available", lambda: True)
+    monkeypatch.setattr(pdf_text, "_ocr_page", lambda path, n: "Fontana Maple\n\n+ 3-speed pull cord control")
+    html, text, points = pdf_text.pdf_to_html(
+        BytesIO(_blank_pdf()), 0, images=False, ocr=True)
+    assert "Fontana Maple" in html and "3-speed pull cord control" in points
+    monkeypatch.setattr(pdf_text, "ocr_available", lambda: False)
+    assert pdf_text.pdf_to_html(BytesIO(_blank_pdf()), 0, images=False, ocr=True)[0] == ""
+
+
+def _blank_pdf():
+    from io import BytesIO
+
+    from pypdf import PdfWriter
+    writer = PdfWriter()
+    writer.add_blank_page(200, 200)
+    buf = BytesIO()
+    writer.write(buf)
+    return buf.getvalue()
+
+
+def test_document_title_is_first_key_point(cat, add_doc):
+    doc = add_doc(Product.objects.create(name="A", category=cat), text_pdf("alpha beta"), title="Fontana Range")
+    doc.refresh_from_db()
+    assert doc.key_points.splitlines()[0] == "Fontana Range"
+
+
+def test_document_title_is_h1_at_top_of_html(cat, add_doc):
+    doc = add_doc(Product.objects.create(name="A", category=cat), text_pdf("alpha beta"), title="Fontana <Range>")
+    doc.refresh_from_db()
+    assert doc.html_content.startswith("<h1>Fontana &lt;Range&gt;</h1><section")
+
+
+def test_title_shows_as_key_point_while_extracting(cat):
+    doc = ProductDocument(product=Product.objects.create(name="A", category=cat), title="Fontana Range",
+                          file=text_pdf("alpha"))
+    doc.save()
+    assert doc.key_points == "Fontana Range"
+
+
+def test_location_lines_are_not_key_points():
+    from apps.catalog.pdf_text import extract_key_points
+    text = "\n".join([
+        "COMPANY SHOWROOMS", "LOCATION SALES OFFICES", "GUWAHATI", "NEW DELHI", "BENGALURU",
+        "Registered Office: Surya Kiran Building, 19, Kasturba Gandhi Marg, New Delhi (India) - 110001,",
+        "401, 4th Floor, Lalbagh Road, Bangalore 560027",
+        "+ 3-speed pull cord control", "Sweep: 1200 mm",
+    ])
+    assert extract_key_points(text) == ["3-speed pull cord control", "Sweep: 1200 mm"]

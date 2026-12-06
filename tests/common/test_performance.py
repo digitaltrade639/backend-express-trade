@@ -46,7 +46,7 @@ def test_product_detail_query_budget(client, big_catalogue, django_assert_max_nu
 
 
 def test_small_content_endpoints_query_budget(client, django_assert_max_num_queries):
-    for url, budget in [("/api/v1/banners/", 2), ("/api/v1/testimonials/", 2), ("/api/v1/pages/", 2),
+    for url, budget in [("/api/v1/banners/", 2), ("/api/v1/testimonials/", 2), ("/api/v1/brands/", 2), ("/api/v1/pages/", 2),
                         ("/api/v1/site-settings/", 3), ("/api/v1/visitor-types/", 1)]:
         with django_assert_max_num_queries(budget):
             assert client.get(url).status_code == 200, url

@@ -5,8 +5,13 @@ from rest_framework.filters import OrderingFilter
 from apps.common.api import PublicAPIMixin
 
 from .filters import ProductFilter
-from .models import Category, Product
-from .serializers import CategorySerializer, ProductDetailSerializer, ProductListSerializer
+from .models import Brand, Category, Product
+from .serializers import (
+    BrandSerializer,
+    CategorySerializer,
+    ProductDetailSerializer,
+    ProductListSerializer,
+)
 
 
 class CategoryViewSet(PublicAPIMixin, viewsets.ReadOnlyModelViewSet):
@@ -19,6 +24,16 @@ class CategoryViewSet(PublicAPIMixin, viewsets.ReadOnlyModelViewSet):
 
     def get_queryset(self):
         return Category.objects.filter(is_active=True, parent__isnull=True).prefetch_related("children")
+
+
+class BrandViewSet(PublicAPIMixin, viewsets.ReadOnlyModelViewSet):
+    """Active brands, A to Z. Use a brand's slug as ?brand= on /products/ to list its products."""
+
+    resource_name, resource_name_plural = "Brand", "Brands"
+    queryset = Brand.objects.filter(is_active=True)
+    serializer_class = BrandSerializer
+    lookup_field = "slug"
+    pagination_class = None
 
 
 class ProductViewSet(PublicAPIMixin, viewsets.ReadOnlyModelViewSet):
