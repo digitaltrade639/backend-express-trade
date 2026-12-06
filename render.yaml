@@ -15,18 +15,16 @@ databases:
 services:
   - type: web
     name: etpl-staging
-    runtime: python
+    # Docker (not the Python runtime) so tesseract + poppler get installed: PDFs that are only images
+    # (brochures) are read with OCR, see Dockerfile. The container runs deploy/bootstrap.sh on start.
+    runtime: docker
+    dockerfilePath: ./Dockerfile
     plan: free            # sleeps after 15 minutes without traffic; the first request then takes ~1 minute
     region: singapore
     autoDeploy: true      # redeploy on every push to the connected branch
-    buildCommand: ./render-build.sh
-    # --access-logfile - prints one line per request (with its status code) in the Render log, so a 500
-    # is easy to spot; --capture-output also sends print()/warnings there.
-    startCommand: gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --threads 4 --timeout 60 --access-logfile - --error-logfile - --capture-output
+    # The Dockerfile's CMD starts gunicorn (one log line per request, with its status code, in the Render log).
     healthCheckPath: /health/
     envVars:
-      - key: PYTHON_VERSION
-        value: 3.12.3
       - key: DJANGO_SETTINGS_MODULE
         value: config.settings.staging
       - key: SECRET_KEY
