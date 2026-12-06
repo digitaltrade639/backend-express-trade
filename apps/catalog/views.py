@@ -29,7 +29,7 @@ class ProductViewSet(PublicAPIMixin, viewsets.ReadOnlyModelViewSet):
     ordering_fields = ["name", "published_at"]
 
     def get_queryset(self):
-        qs = Product.objects.filter(is_published=True, category__is_active=True).select_related("category")
+        qs = Product.objects.filter(is_published=True, category__is_active=True).select_related("category", "sub_category", "brand")
         if self.action == "retrieve":
             return qs.prefetch_related("images", "specs", "variants", "documents")
         return qs.prefetch_related("images", "documents")

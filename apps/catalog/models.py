@@ -63,6 +63,27 @@ class Category(TimeStampedModel):
         super().save(*args, **kwargs)
 
 
+class Brand(TimeStampedModel):
+    name = models.CharField(max_length=150, unique=True)
+    slug = models.SlugField(max_length=210, unique=True, blank=True)
+    logo = models.ImageField(upload_to="brands/", blank=True)
+    description = models.TextField(blank=True)
+    website = models.URLField(blank=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = _unique_slug(self, self.name)
+        self.description = clean_html(self.description)
+        super().save(*args, **kwargs)
+
+
 class Product(TimeStampedModel):
     class Vertical(models.TextChoices):
         MAIN = "main", "Express Tradecom"
@@ -70,7 +91,12 @@ class Product(TimeStampedModel):
 
     name = models.CharField(max_length=200)
     slug = models.SlugField(max_length=210, unique=True, blank=True)
-    category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="products")
+    brand = models.ForeignKey(Brand, null=True, blank=True, on_delete=models.PROTECT, related_name="products")
+    category = models.ForeignKey(
+        Category, on_delete=models.PROTECT, related_name="products", limit_choices_to={"parent__isnull": True})
+    sub_category = models.ForeignKey(
+        Category, null=True, blank=True, on_delete=models.PROTECT, related_name="sub_products",
+        limit_choices_to={"parent__isnull": False})
     is_ambiance = models.BooleanField(
         default=False, help_text="Tick for products of the Ambiance vertical (shown on the Ambiance page)")
     short_description = models.CharField(max_length=300, blank=True)
@@ -84,7 +110,10 @@ class Product(TimeStampedModel):
 
     class Meta:
         ordering = ["-is_featured", "name"]
-        indexes = [models.Index(fields=["is_published", "is_ambiance", "category"])]
+        indexes = [
+            models.Index(fields=["is_published", "is_ambiance", "category"]),
+            models.Index(fields=["brand"]),
+        ]
 
     def __str__(self):
         return self.name
@@ -95,8 +124,13 @@ class Product(TimeStampedModel):
         return self.Vertical.AMBIANCE if self.is_ambiance else self.Vertical.MAIN
 
     def clean(self):
-        if self.category_id and self.category.children.exists():
-            raise ValidationError({"category": "Choose a subcategory (or a category without subcategories)."})
+        if self.category_id and self.category.parent_id:
+            raise ValidationError({"category": "Choose a top-level category; use sub_category for the subcategory."})
+        if self.sub_category_id:
+            if not self.category_id or self.sub_category.parent_id != self.category_id:
+                raise ValidationError({"sub_category": "Must be a subcategory of the chosen category."})
+        elif self.category_id and self.category.children.exists():
+            raise ValidationError({"sub_category": "Choose a subcategory of this category."})
         if not isinstance(self.key_features, list) or not all(
             isinstance(x, str) for x in self.key_features
         ):

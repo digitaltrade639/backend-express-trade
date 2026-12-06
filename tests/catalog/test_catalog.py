@@ -21,6 +21,8 @@ def tree():
 
 def make_product(category, name="P", **kw):
     kw.setdefault("is_published", True)
+    if category.parent_id:
+        kw["sub_category"], category = category, category.parent
     return Product.objects.create(name=name, category=category, **kw)
 
 
@@ -127,11 +129,29 @@ def test_seed_and_import(tmp_path):
     assert Category.objects.count() == 6
     csv_file = tmp_path / "p.csv"
     csv_file.write_text(
-        "name,category,subcategory,short_description,key_features,published,specs\n"
-        "Ring Light,Lighting,Pendant,Nice,LED|Easy install,true,Physical:Material=Aluminium|Wattage=12W\n"
+        "name,category,subcategory,brand,short_description,key_features,published,specs\n"
+        "Ring Light,Lighting,Pendant,Philips,Nice,LED|Easy install,true,Physical:Material=Aluminium|Wattage=12W\n"
     )
     call_command("import_products", str(csv_file))
     p = Product.objects.get(name="Ring Light")
-    assert p.category.name == "Pendant" and p.is_published
+    assert (p.category.name, p.sub_category.name, p.brand.name) == ("Lighting", "Pendant", "Philips")
+    assert p.is_published
     assert p.key_features == ["LED", "Easy install"]
     assert {(s.group, s.key) for s in p.specs.all()} == {("Physical", "Material"), ("", "Wattage")}
+
+
+def test_brand_and_subcategory_on_product(client, tree):
+    from django.core.exceptions import ValidationError
+
+    from apps.catalog.models import Brand
+    lighting, pendant, fans = tree
+    brand = Brand.objects.create(name="Philips")
+    assert brand.slug == "philips"
+    p = make_product(pendant, "Ring Light", brand=brand)
+    assert (p.category, p.sub_category) == (lighting, pendant)
+    item = client.get("/api/v1/products/?brand=philips").json()["data"]["results"][0]
+    assert (item["brand"], item["sub_category"], item["category"]) == ("Philips", "Pendant", "Lighting")
+    with pytest.raises(ValidationError):  # category has subcategories, so one is required
+        Product(name="x", category=lighting).full_clean()
+    with pytest.raises(ValidationError):  # sub_category must belong to the chosen category
+        Product(name="x", category=fans, sub_category=pendant).full_clean()

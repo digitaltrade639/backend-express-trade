@@ -1,6 +1,6 @@
 """Bulk-import products from a CSV so the initial catalogue can be loaded from client data.
 
-Columns: name, category, subcategory (optional), is_ambiance (optional: true/false, or the older
+Columns: name, category, subcategory (optional), brand (optional), is_ambiance (optional: true/false, or the older
 `vertical` column: main/ambiance), short_description,
 description, key_features (separated by |), published (true/false),
 specs (Group:Key=Value separated by |, group optional).
@@ -11,7 +11,7 @@ import csv
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from apps.catalog.models import Category, Product, ProductSpec
+from apps.catalog.models import Brand, Category, Product, ProductSpec
 
 TRUE = {"1", "true", "yes", "y"}
 
@@ -46,12 +46,17 @@ class Command(BaseCommand):
                     raise CommandError(f"Line {line}: 'name' and 'category' are required")
                 category, _ = Category.objects.get_or_create(name=cat_name, parent=None)
                 sub = (row.get("subcategory") or "").strip()
+                sub_category = None
                 if sub:
-                    category, _ = Category.objects.get_or_create(name=sub, parent=category)
+                    sub_category, _ = Category.objects.get_or_create(name=sub, parent=category)
+                brand_name = (row.get("brand") or "").strip()
+                brand = Brand.objects.get_or_create(name=brand_name)[0] if brand_name else None
                 product, _ = Product.objects.update_or_create(
                     name=name,
                     defaults={
                         "category": category,
+                        "sub_category": sub_category,
+                        "brand": brand,
                         "is_ambiance": _is_ambiance(row),
                         "short_description": (row.get("short_description") or "").strip(),
                         "description": (row.get("description") or "").strip(),

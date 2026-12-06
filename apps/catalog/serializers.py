@@ -82,6 +82,10 @@ def pdf_snippet(text, term):
 class ProductListSerializer(serializers.ModelSerializer):
     category = serializers.CharField(source="category.name")
     category_slug = serializers.CharField(source="category.slug")
+    sub_category = serializers.CharField(source="sub_category.name", default=None)
+    sub_category_slug = serializers.CharField(source="sub_category.slug", default=None)
+    brand = serializers.CharField(source="brand.name", default=None)
+    brand_slug = serializers.CharField(source="brand.slug", default=None)
     primary_image = serializers.SerializerMethodField()
     vertical = serializers.CharField(read_only=True, help_text='"ambiance" or "main" (derived from is_ambiance)')
     pdf_match = serializers.SerializerMethodField()
@@ -90,6 +94,7 @@ class ProductListSerializer(serializers.ModelSerializer):
         model = Product
         fields = [
             "id", "name", "slug", "short_description", "category", "category_slug",
+            "sub_category", "sub_category_slug", "brand", "brand_slug",
             "vertical", "is_ambiance", "is_featured", "primary_image", "pdf_match",
         ]
 
@@ -132,10 +137,11 @@ class ProductDetailSerializer(ProductListSerializer):
 
     @extend_schema_field(ProductListSerializer(many=True))
     def get_related_products(self, obj):
+        same = {"sub_category": obj.sub_category_id} if obj.sub_category_id else {"category": obj.category_id}
         related = (
-            Product.objects.filter(is_published=True, category=obj.category)
+            Product.objects.filter(is_published=True, **same)
             .exclude(pk=obj.pk)
-            .select_related("category")
+            .select_related("category", "sub_category", "brand")
             .prefetch_related("images")[:6]
         )
         return ProductListSerializer(related, many=True, context=self.context).data

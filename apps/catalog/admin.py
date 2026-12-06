@@ -5,6 +5,7 @@ from django.utils.safestring import mark_safe
 from apps.common.admin import RichTextAdminMixin
 
 from .models import (
+    Brand,
     Category,
     Product,
     ProductDocument,
@@ -20,6 +21,15 @@ class CategoryAdmin(RichTextAdminMixin, admin.ModelAdmin):
     rich_text_fields = ("description",)
     list_display = ("name", "parent", "order", "is_active")
     list_filter = ("is_active", "parent")
+    search_fields = ("name",)
+    prepopulated_fields = {"slug": ("name",)}
+
+
+@admin.register(Brand)
+class BrandAdmin(RichTextAdminMixin, admin.ModelAdmin):
+    rich_text_fields = ("description",)
+    list_display = ("name", "website", "is_active")
+    list_filter = ("is_active",)
     search_fields = ("name",)
     prepopulated_fields = {"slug": ("name",)}
 
@@ -60,8 +70,8 @@ class DocumentInline(admin.TabularInline):
 @admin.register(Product)
 class ProductAdmin(RichTextAdminMixin, admin.ModelAdmin):
     rich_text_fields = ("description",)
-    list_display = ("name", "category", "is_ambiance", "is_published", "is_featured", "updated_at")
-    list_filter = ("is_published", "is_featured", "is_ambiance", "category")
+    list_display = ("name", "brand", "category", "sub_category", "is_ambiance", "is_published", "is_featured", "updated_at")
+    list_filter = ("is_published", "is_featured", "is_ambiance", "brand", "category")
     search_fields = ("name", "short_description")
     prepopulated_fields = {"slug": ("name",)}
     inlines = [ImageInline, SpecInline, VariantInline, DocumentInline]

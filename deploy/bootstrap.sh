@@ -7,6 +7,9 @@ set -o errexit
 python manage.py collectstatic --noinput
 python manage.py migrate --noinput
 
+# Read text from any product PDF whose extraction never finished (e.g. the server restarted mid-way).
+python manage.py reindex_product_pdfs || echo "PDF reindex skipped (will retry on the next deploy)."
+
 # Starter categories (safe to repeat).
 if [ "${SEED_CATEGORIES:-true}" = "true" ]; then
   python manage.py seed_categories
