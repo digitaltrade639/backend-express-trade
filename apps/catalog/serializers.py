@@ -1,3 +1,6 @@
+import re
+
+from django.utils.html import escape
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
@@ -50,9 +53,30 @@ class ProductVariantSerializer(serializers.ModelSerializer):
 
 
 class ProductDocumentSerializer(serializers.ModelSerializer):
+    html = serializers.CharField(source="html_content", read_only=True,
+                                 help_text="The PDF as HTML (one <section> per page, images included)")
+
     class Meta:
         model = ProductDocument
-        fields = ["id", "title", "file", "doc_type"]
+        fields = ["id", "title", "file", "doc_type", "html"]
+
+
+SNIPPET_CONTEXT = 80  # characters kept on each side of the match
+
+
+def pdf_snippet(text, term):
+    """HTML-safe excerpt of ``text`` (a key-point line) around the first case-insensitive ``term`` hit, wrapped in <mark>."""
+    match = re.search(re.escape(term), text, re.IGNORECASE)
+    if not match:
+        return None
+    start, end = max(0, match.start() - SNIPPET_CONTEXT), min(len(text), match.end() + SNIPPET_CONTEXT)
+    return "".join([
+        "…" if start else "",
+        escape(text[start:match.start()]),
+        "<mark>", escape(match.group()), "</mark>",
+        escape(text[match.end():end]),
+        "…" if end < len(text) else "",
+    ])
 
 
 class ProductListSerializer(serializers.ModelSerializer):
@@ -60,13 +84,27 @@ class ProductListSerializer(serializers.ModelSerializer):
     category_slug = serializers.CharField(source="category.slug")
     primary_image = serializers.SerializerMethodField()
     vertical = serializers.CharField(read_only=True, help_text='"ambiance" or "main" (derived from is_ambiance)')
+    pdf_match = serializers.SerializerMethodField()
 
     class Meta:
         model = Product
         fields = [
             "id", "name", "slug", "short_description", "category", "category_slug",
-            "vertical", "is_ambiance", "is_featured", "primary_image",
+            "vertical", "is_ambiance", "is_featured", "primary_image", "pdf_match",
         ]
+
+    @extend_schema_field(serializers.DictField(allow_null=True))
+    def get_pdf_match(self, obj):
+        """With ?search=, the PDF key point that matched: {document_title, snippet}."""
+        request = self.context.get("request")
+        term = (request.query_params.get("search") or "").strip() if request else ""
+        if not term:
+            return None
+        for doc in obj.documents.all():  # prefetched
+            snippet = pdf_snippet(doc.key_points, term) or pdf_snippet(doc.title, term)
+            if snippet:
+                return {"document_title": doc.title, "snippet": snippet}
+        return None
 
     @extend_schema_field(serializers.URLField(allow_null=True))
     def get_primary_image(self, obj):

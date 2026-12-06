@@ -116,6 +116,8 @@ REST_FRAMEWORK = {
     # frontend would share a single IP, so a per-IP read limit could take the site down.
     "DEFAULT_THROTTLE_RATES": {
         "forms": env("THROTTLE_FORMS", default="10/hour"),
+        # Applications carry a file upload and send email, so they get a tighter limit per IP.
+        "careers": env("THROTTLE_CAREERS", default="3/hour"),
         # A visitor waiting for a live Meet link polls every ~3 s (20/min per open tab).
         "meeting_status": env("THROTTLE_MEETING_STATUS", default="120/min"),
     },

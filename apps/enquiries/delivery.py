@@ -82,7 +82,9 @@ def _team_message(obj, kind):
             lines += ["Action: create a Google Meet link in your Google account and paste it into this request "
                       "in the admin; saving it emails the link to the visitor."]
     else:
-        subject = f"[Career] Application from {obj.name}"
+        subject = f"[Career] Application from {obj.name}" + (f" - {obj.job_title}" if obj.job_title else "")
+        if obj.job_title:
+            lines.append(f"Position: {obj.job_title}")
     lines += ["", "Message:", obj.message or "-", "", f"Received: {obj.created_at:%d %b %Y %H:%M %Z}"]
     return subject, "\n".join(line for line in lines if line is not None)
 

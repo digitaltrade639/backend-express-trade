@@ -88,7 +88,7 @@ EXAMPLES = {'GET /api/v1/categories/': {'200': {'categories': {'summary': 'Top-l
                                                                                         'vertical': 'main',
                                                                                         'is_ambiance': False,
                                                                                         'is_featured': True,
-                                                                                        'primary_image': 'https://api.example.com/media/products/thumbs/photo.webp'},
+                                                                                        'primary_image': 'https://api.example.com/media/products/thumbs/photo.webp', 'pdf_match': None},
                                                                                        {'id': 9,
                                                                                         'name': 'Amber Glass '
                                                                                                 'Pendant',
@@ -102,7 +102,7 @@ EXAMPLES = {'GET /api/v1/categories/': {'200': {'categories': {'summary': 'Top-l
                                                                                         'vertical': 'ambiance',
                                                                                         'is_ambiance': True,
                                                                                         'is_featured': False,
-                                                                                        'primary_image': None},
+                                                                                        'primary_image': None, 'pdf_match': None},
                                                                                        {'id': 10,
                                                                                         'name': 'Smart '
                                                                                                 'Ceiling Fan',
@@ -117,7 +117,7 @@ EXAMPLES = {'GET /api/v1/categories/': {'200': {'categories': {'summary': 'Top-l
                                                                                         'vertical': 'main',
                                                                                         'is_ambiance': False,
                                                                                         'is_featured': False,
-                                                                                        'primary_image': None}]}}}},
+                                                                                        'primary_image': None, 'pdf_match': None}]}}}},
                            '404': {'invalid_page': {'summary': 'Page number out of range',
                                                     'value': {'status': 'error',
                                                               'message': 'Invalid page.',
@@ -139,7 +139,7 @@ EXAMPLES = {'GET /api/v1/categories/': {'200': {'categories': {'summary': 'Top-l
                                                                          'vertical': 'main',
                                                                          'is_ambiance': False,
                                                                          'is_featured': True,
-                                                                         'primary_image': 'https://api.example.com/media/products/thumbs/photo.webp',
+                                                                         'primary_image': 'https://api.example.com/media/products/thumbs/photo.webp', 'pdf_match': None,
                                                                          'description': '<p>The '
                                                                                         '<strong>Modern Ring '
                                                                                         'LED Pendant '
@@ -191,7 +191,8 @@ EXAMPLES = {'GET /api/v1/categories/': {'200': {'categories': {'summary': 'Top-l
                                                                          'documents': [{'id': 2,
                                                                                         'title': 'Datasheet',
                                                                                         'file': 'https://api.example.com/media/product_docs/sheet_cr34woO.pdf',
-                                                                                        'doc_type': 'datasheet'}],
+                                                                                        'doc_type': 'datasheet',
+                                                                                        'html': '<section class="pdf-page" data-page="1"><p>Rated IP65.</p><img src="/media/product_docs/html/2/p1-1.webp" alt="Page 1 image" loading="lazy"></section>'}],
                                                                          'related_products': [{'id': 9,
                                                                                                'name': 'Amber '
                                                                                                        'Glass '
@@ -206,7 +207,7 @@ EXAMPLES = {'GET /api/v1/categories/': {'200': {'categories': {'summary': 'Top-l
                                                                                                'vertical': 'ambiance',
                                                                                                'is_ambiance': True,
                                                                                                'is_featured': False,
-                                                                                               'primary_image': None}]}}}},
+                                                                                               'primary_image': None, 'pdf_match': None}]}}}},
                                   '404': {'not_found': {'summary': 'Unknown or unpublished product',
                                                         'value': {'status': 'error',
                                                                   'message': 'No Product matches the given '

@@ -32,7 +32,7 @@ class ProductViewSet(PublicAPIMixin, viewsets.ReadOnlyModelViewSet):
         qs = Product.objects.filter(is_published=True, category__is_active=True).select_related("category")
         if self.action == "retrieve":
             return qs.prefetch_related("images", "specs", "variants", "documents")
-        return qs.prefetch_related("images")
+        return qs.prefetch_related("images", "documents")
 
     def get_serializer_class(self):
         return ProductDetailSerializer if self.action == "retrieve" else ProductListSerializer

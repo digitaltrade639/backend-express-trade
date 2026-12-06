@@ -28,4 +28,6 @@ class ProductFilter(django_filters.FilterSet):
             Q(name__icontains=value)
             | Q(short_description__icontains=value)
             | Q(category__name__icontains=value)
-        )
+            | Q(documents__title__icontains=value)  # the document's title (e.g. "LED Panel Datasheet")
+            | Q(documents__key_points__icontains=value)  # key points picked from the product's PDFs
+        ).distinct()

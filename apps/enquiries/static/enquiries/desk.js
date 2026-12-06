@@ -35,9 +35,11 @@
   var flashTimer = null;
 
   // ---------- alerts ----------
+  function soundReady() { return !!audioCtx && audioCtx.state === "running"; }
+
   function beep(times) {
     if (!audioCtx) { return; }
-    var t = audioCtx.currentTime;
+    var t = audioCtx.currentTime + 0.05;
     for (var i = 0; i < times; i++) {
       var osc = audioCtx.createOscillator();
       var gain = audioCtx.createGain();
@@ -53,22 +55,69 @@
     }
   }
 
+  var PREF_KEY = "deskAlertsEnabled";   // remembered across reloads: the browser only keeps the notification permission
+  function prefOn() {
+    try { return window.localStorage.getItem(PREF_KEY) === "1"; } catch (e) { return false; }
+  }
+  function setPref() {
+    try { window.localStorage.setItem(PREF_KEY, "1"); } catch (e) { /* storage blocked: fall back to the button */ }
+  }
+
+  // Browsers only let a page start sound after a click or key press, so after a reload the sound is armed
+  // on the first interaction with the page instead of making the user press "Enable alerts" again.
+  function armAudio() {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (AC && !audioCtx) {
+        audioCtx = new AC();
+        audioCtx.onstatechange = refreshBanner;   // the browser can suspend it again, e.g. after a long idle
+      }
+      if (audioCtx) { audioCtx.resume().then(refreshBanner, refreshBanner); }
+    } catch (e) { /* no audio available */ }
+    refreshBanner();
+  }
+
+  function armOnFirstInteraction() {
+    function once() {
+      document.removeEventListener("pointerdown", once, true);
+      document.removeEventListener("keydown", once, true);
+      armAudio();
+    }
+    document.addEventListener("pointerdown", once, true);
+    document.addEventListener("keydown", once, true);
+  }
+
   function refreshBanner() {
     var notifOk = ("Notification" in window) && Notification.permission === "granted";
-    var on = !!audioCtx;
-    bannerEl.className = "desk-banner " + (on ? "desk-banner--on" : "desk-banner--off");
-    bannerEl.textContent = on
-      ? "Alerts are on: you will hear a sound" + (notifOk ? " and see a notification" : " (notifications are blocked in this browser)") + " for each new request nobody is handling yet."
-      : "Alerts are off. Click the button so this page can play a sound and show a notification when a visitor is waiting.";
+    var soundOn = soundReady();
+    var remembered = prefOn() && notifOk;     // enabled on an earlier visit: nothing for the user to press
+    var on = soundOn || remembered;
+    bannerEl.className = "desk-banner " + (soundOn ? "desk-banner--on" : "desk-banner--off");
+    if (soundOn) {
+      bannerEl.textContent = "Alerts are on: you will hear a sound" + (notifOk ? " and see a notification" : " (notifications are blocked in this browser)") + " for each new request nobody is handling yet.";
+    } else if (remembered) {
+      bannerEl.textContent = "Notifications are allowed, but the SOUND is not active yet: click anywhere on this page (browsers require a click), then press Test sound.";
+    } else {
+      bannerEl.textContent = "Alerts are off. Click the button so this page can play a sound and show a notification when a visitor is waiting.";
+    }
     enableBtn.hidden = on && notifOk;
+  }
+
+  var testBtn = document.getElementById("desk-test");
+  if (testBtn) {
+    testBtn.addEventListener("click", function () {
+      armAudio();
+      var ctx = audioCtx;
+      if (!ctx) { bannerEl.textContent = "This browser cannot play sound for the page."; return; }
+      ctx.resume().then(function () { beep(2); refreshBanner(); });
+    });
   }
 
   enableBtn.addEventListener("click", function () {
     // Browsers only allow sound and notification permission after a click.
-    try {
-      var AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) { audioCtx = audioCtx || new AC(); audioCtx.resume(); beep(1); }
-    } catch (e) { /* no audio available */ }
+    armAudio();
+    if (audioCtx) { audioCtx.resume().then(function () { beep(1); }); }
+    setPref();
     if ("Notification" in window && Notification.permission === "default") {
       Notification.requestPermission().then(refreshBanner);
     }
@@ -76,13 +125,18 @@
   });
 
   function notify(title, item) {
-    beep(3);
+    if (audioCtx && audioCtx.state !== "running") {
+      audioCtx.resume().then(function () { beep(3); }, function () { /* still blocked until the next click */ });
+    } else {
+      beep(3);
+    }
     if ("Notification" in window && Notification.permission === "granted") {
       try {
         var n = new Notification(title, {
           body: item.name + (item.product ? " · " + item.product : ""),
           tag: "meet-" + item.id,
-          requireInteraction: true
+          requireInteraction: true,
+          silent: false
         });
         n.onclick = function () { window.focus(); n.close(); };
       } catch (e) { /* some browsers only allow notifications from a service worker */ }
@@ -372,6 +426,7 @@
       .then(function () { timer = setTimeout(poll, pollMs); });
   }
 
+  if (prefOn() && ("Notification" in window) && Notification.permission === "granted") { armOnFirstInteraction(); }
   refreshBanner();
   poll();
 })();

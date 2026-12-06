@@ -3,14 +3,25 @@ from django.http import FileResponse, Http404
 from django.urls import path, reverse
 from django.utils.html import format_html
 
+from apps.common.admin import RichTextAdminMixin
 from apps.enquiries.admin import DeliveryAdminMixin
 
-from .models import CareerApplication
+from .models import CareerApplication, JobOpening
+
+
+@admin.register(JobOpening)
+class JobOpeningAdmin(RichTextAdminMixin, admin.ModelAdmin):
+    rich_text_fields = ("description",)
+    list_display = ("title", "location", "employment_type", "is_active", "order", "updated_at")
+    list_filter = ("is_active", "employment_type")
+    list_editable = ("is_active", "order")
+    search_fields = ("title", "location")
+    prepopulated_fields = {"slug": ("title",)}
 
 
 @admin.register(CareerApplication)
 class CareerApplicationAdmin(DeliveryAdminMixin, admin.ModelAdmin):
-    list_display = ("created_at", "name", "email", "phone", "status", "resume_link", "email_state")
+    list_display = ("created_at", "name", "job_title", "email", "phone", "status", "resume_link", "email_state")
     search_fields = ("name", "email", "phone")
 
     def get_readonly_fields(self, request, obj=None):

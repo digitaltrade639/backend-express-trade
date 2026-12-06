@@ -11,15 +11,22 @@ class BannerAdmin(admin.ModelAdmin):
     list_editable = ("order", "is_active")
 
 
+class HiddenFromMenuMixin:
+    """Keep the model out of the admin home page and sidebar. Its URLs still work for people with permission."""
+
+    def get_model_perms(self, request):
+        return {}
+
+
 @admin.register(Page)
-class PageAdmin(RichTextAdminMixin, admin.ModelAdmin):
+class PageAdmin(HiddenFromMenuMixin, RichTextAdminMixin, admin.ModelAdmin):
     rich_text_fields = ("body",)
     list_display = ("title", "slug", "is_published")
     prepopulated_fields = {"slug": ("title",)}
 
 
 @admin.register(SiteSetting)
-class SiteSettingAdmin(admin.ModelAdmin):
+class SiteSettingAdmin(HiddenFromMenuMixin, admin.ModelAdmin):
     def has_add_permission(self, request):
         return not SiteSetting.objects.exists()
 

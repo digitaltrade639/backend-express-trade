@@ -1,4 +1,6 @@
 from django.contrib import admin
+from django.utils.html import format_html
+from django.utils.safestring import mark_safe
 
 from apps.common.admin import RichTextAdminMixin
 
@@ -10,6 +12,7 @@ from .models import (
     ProductSpec,
     ProductVariant,
 )
+from .pdf_text import index_document
 
 
 @admin.register(Category)
@@ -39,6 +42,19 @@ class VariantInline(admin.TabularInline):
 class DocumentInline(admin.TabularInline):
     model = ProductDocument
     extra = 0
+    fields = ("title", "file", "doc_type", "key_points", "text_status", "html_preview")
+    readonly_fields = ("text_status", "html_preview")
+
+    @admin.display(description="PDF as HTML")
+    def html_preview(self, obj):
+        if not obj.pk or not obj.html_content:
+            return "-"
+        # Safe: html_content is built in pdf_text.pdf_to_html from escaped text and our own <img> tags.
+        return format_html(
+            '<details><summary>Show</summary><div style="max-height:400px;overflow:auto;'
+            'max-width:700px">{}</div></details>',
+            mark_safe(obj.html_content),  # noqa: S308
+        )
 
 
 @admin.register(Product)
@@ -49,7 +65,12 @@ class ProductAdmin(RichTextAdminMixin, admin.ModelAdmin):
     search_fields = ("name", "short_description")
     prepopulated_fields = {"slug": ("name",)}
     inlines = [ImageInline, SpecInline, VariantInline, DocumentInline]
-    actions = ["publish", "unpublish"]
+    actions = ["publish", "unpublish", "reindex_pdfs"]
+
+    @admin.action(description="Re-read text from PDFs of selected products")
+    def reindex_pdfs(self, request, queryset):
+        for doc in ProductDocument.objects.filter(product__in=queryset):
+            index_document(doc.pk, force=True)
 
     @admin.action(description="Publish selected products")
     def publish(self, request, queryset):

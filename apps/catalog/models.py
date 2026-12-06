@@ -170,10 +170,34 @@ class ProductDocument(models.Model):
         CATALOGUE = "catalogue", "Catalogue"
         OTHER = "other", "Other"
 
+    class TextStatus(models.TextChoices):
+        PENDING = "pending", "Pending"
+        DONE = "done", "Done"
+        EMPTY = "empty", "No text found (scanned PDF?)"
+        FAILED = "failed", "Failed"
+
     product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="documents")
     title = models.CharField(max_length=150)
     file = models.FileField(upload_to="product_docs/", validators=[validate_pdf])
     doc_type = models.CharField(max_length=10, choices=Type.choices, default=Type.DATASHEET)
+    # Text read from the PDF so product search can match its content (see pdf_text.py).
+    extracted_text = models.TextField(blank=True, editable=False)
+    key_points = models.TextField(
+        blank=True,
+        help_text="One per line. Picked from the PDF automatically (bullets, spec lines, headings); "
+                  "edit freely. Product search matches these, not the whole PDF text.",
+    )
+    html_content = models.TextField(blank=True, editable=False)  # the PDF as HTML, images included
+    text_status = models.CharField(
+        max_length=10, choices=TextStatus.choices, default=TextStatus.PENDING, editable=False
+    )
+    text_extracted_at = models.DateTimeField(null=True, blank=True, editable=False)
 
     def __str__(self):
         return self.title
+
+    def save(self, *args, **kwargs):
+        if self.file and not self.file._committed:  # new or replaced upload: text must be re-read
+            self.text_status = self.TextStatus.PENDING
+            self.extracted_text = self.html_content = self.key_points = ""
+        super().save(*args, **kwargs)
