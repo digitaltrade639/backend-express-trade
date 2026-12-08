@@ -8,7 +8,7 @@ class BannerSerializer(serializers.ModelSerializer):
     class Meta:
         model = Banner
         fields = ["id", "title", "subtitle", "image_desktop", "image_mobile", "alt",
-                  "button_label", "link_url"]
+                  "button_label", "link_url", "is_ambiance"]
 
 
 class TestimonialSerializer(serializers.ModelSerializer):

@@ -17,6 +17,7 @@ class BannerViewSet(PublicAPIMixin, viewsets.ReadOnlyModelViewSet):
     resource_name, resource_name_plural = "Banner", "Banners"
     queryset = Banner.objects.filter(is_active=True)
     serializer_class = BannerSerializer
+    filterset_fields = ["is_ambiance"]
     pagination_class = None
 
 

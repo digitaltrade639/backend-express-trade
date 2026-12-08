@@ -37,7 +37,7 @@ class CategorySerializer(serializers.ModelSerializer):
 class BrandSerializer(serializers.ModelSerializer):
     class Meta:
         model = Brand
-        fields = ["id", "name", "slug", "logo", "description"]
+        fields = ["id", "name", "slug", "logo", "image", "description"]
 
 
 class ProductImageSerializer(serializers.ModelSerializer):

@@ -7,8 +7,9 @@ from .models import Banner, Page, SiteSetting
 
 @admin.register(Banner)
 class BannerAdmin(admin.ModelAdmin):
-    list_display = ("title", "order", "is_active")
-    list_editable = ("order", "is_active")
+    list_display = ("title", "order", "is_active", "is_ambiance")
+    list_editable = ("order", "is_active", "is_ambiance")
+    list_filter = ("is_ambiance", "is_active")
 
 
 class HiddenFromMenuMixin:

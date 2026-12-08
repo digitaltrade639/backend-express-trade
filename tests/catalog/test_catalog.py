@@ -94,7 +94,7 @@ def test_product_list_hides_unpublished_and_filters(client, tree):
     sub = client.get("/api/v1/products/?category=pendant").json()["data"]
     assert sub["count"] == 1
     assert client.get("/api/v1/products/?search=fan").json()["data"]["count"] == 1
-    assert client.get("/api/v1/products/?vertical=ambiance").json()["data"]["count"] == 0
+    assert client.get("/api/v1/products/?vertical=main").json()["data"]["count"] == 0
 
 
 def test_product_detail_and_related(client, tree):
@@ -164,6 +164,6 @@ def test_brand_list_and_detail(client):
     Brand.objects.create(name="Hidden", is_active=False)
     data = client.get("/api/v1/brands/").json()["data"]
     assert [b["name"] for b in data] == ["Havells", "Usha"]
-    assert set(data[0]) == {"id", "name", "slug", "logo", "description"}
+    assert set(data[0]) == {"id", "name", "slug", "logo", "image", "description"}
     assert client.get("/api/v1/brands/usha/").json()["data"]["name"] == "Usha"
     assert client.get("/api/v1/brands/hidden/").status_code == 404

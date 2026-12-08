@@ -246,7 +246,8 @@ EXAMPLES = {'GET /api/v1/categories/': {'200': {'categories': {'summary': 'Top-l
                                                                   'alt': 'Modern living room with pendant '
                                                                          'lights',
                                                                   'button_label': 'Explore Products',
-                                                                  'link_url': '/products'}]}}}},
+                                                                  'link_url': '/products',
+                                                                  'is_ambiance': False}]}}}},
  'GET /api/v1/pages/': {'200': {'pages': {'summary': 'Published pages',
                                           'value': {'status': 'success',
                                                     'message': 'Pages retrieved.',
@@ -611,7 +612,8 @@ EXAMPLES = {'GET /api/v1/categories/': {'200': {'categories': {'summary': 'Top-l
                                                                      'alt': 'Modern living room with pendant '
                                                                             'lights',
                                                                      'button_label': 'Explore Products',
-                                                                     'link_url': '/products'}}}}},
+                                                                     'link_url': '/products',
+                                                                     'is_ambiance': False}}}}},
  'GET /api/v1/testimonials/{id}/': {'200': {'testimonial': {'summary': 'One testimonial',
                                                             'value': {'status': 'success',
                                                                       'message': 'Testimonial retrieved.',
@@ -624,7 +626,7 @@ EXAMPLES = {'GET /api/v1/categories/': {'200': {'categories': {'summary': 'Top-l
 
 
 _BRAND = {'id': 1, 'name': 'Usha', 'slug': 'usha', 'logo': 'https://api.example.com/media/brands/usha.webp',
-          'description': '<p>Home appliances</p>'}
+          'image': 'https://api.example.com/media/brands/usha-range.webp', 'description': '<p>Home appliances</p>'}
 EXAMPLES['GET /api/v1/brands/'] = {'200': {'brands': {
     'summary': 'Active brands, A to Z (use the slug as ?brand= on /products/)',
     'value': {'status': 'success', 'message': 'Brands retrieved.', 'data': [_BRAND]}}}}

@@ -37,6 +37,7 @@ class Banner(OptimisedImageMixin, TimeStampedModel):
     )
     order = models.PositiveIntegerField(default=0)
     is_active = models.BooleanField(default=True)
+    is_ambiance = models.BooleanField(default=False, help_text="Tick for banners of the Ambiance vertical")
 
     class Meta:
         ordering = ["order", "id"]

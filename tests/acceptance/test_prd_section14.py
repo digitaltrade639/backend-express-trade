@@ -88,7 +88,7 @@ def test_ambiance_navigation_and_redirection(client):
 
     cat = Category.objects.create(name="Decorative Lighting")
     Product.objects.create(name="Amber Pendant", category=cat, is_ambiance=True, is_published=True)
-    Product.objects.create(name="Plain Bulb", category=cat, is_published=True)
+    Product.objects.create(name="Plain Bulb", category=cat, is_ambiance=False, is_published=True)
     Page.objects.create(slug="ambiance", title="Ambiance", subtitle="Premium lighting", body="<p>Hello</p>")
     assert api(client, "/api/v1/site-settings/")["ambiance_url"] == "/ambiance"        # main-site link
     assert api(client, "/api/v1/pages/ambiance/")["title"] == "Ambiance"

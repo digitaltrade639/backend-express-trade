@@ -67,6 +67,7 @@ class Brand(TimeStampedModel):
     name = models.CharField(max_length=150, unique=True)
     slug = models.SlugField(max_length=210, unique=True, blank=True)
     logo = models.ImageField(upload_to="brands/", blank=True)
+    image = models.ImageField(upload_to="brands/", blank=True)
     description = models.TextField(blank=True)
     is_active = models.BooleanField(default=True)
 
@@ -79,6 +80,8 @@ class Brand(TimeStampedModel):
     def save(self, *args, **kwargs):
         if not self.slug:
             self.slug = _unique_slug(self, self.name)
+        if self.image and not self.image._committed:
+            self.image = optimise_image(self.image)
         self.description = clean_html(self.description)
         super().save(*args, **kwargs)
 
@@ -97,12 +100,12 @@ class Product(TimeStampedModel):
         Category, null=True, blank=True, on_delete=models.PROTECT, related_name="sub_products",
         limit_choices_to={"parent__isnull": False})
     is_ambiance = models.BooleanField(
-        default=False, help_text="Tick for products of the Ambiance vertical (shown on the Ambiance page)")
+        default=True, help_text="Tick for products of the Ambiance vertical (shown on the Ambiance page)")
     short_description = models.CharField(max_length=300, blank=True)
     description = models.TextField(blank=True, help_text="Product overview (HTML allowed).")
     key_features = models.JSONField(default=list, blank=True, help_text="List of short feature strings.")
-    is_featured = models.BooleanField(default=False)
-    is_published = models.BooleanField(default=False)
+    is_featured = models.BooleanField(default=True)
+    is_published = models.BooleanField(default=True)
     published_at = models.DateTimeField(null=True, blank=True, editable=False)
     seo_title = models.CharField(max_length=70, blank=True)
     seo_description = models.CharField(max_length=160, blank=True)

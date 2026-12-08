@@ -5,7 +5,7 @@ services:
       POSTGRES_USER: etpl
       POSTGRES_PASSWORD: etpl
       POSTGRES_DB: etpl
-    ports: ["5432:5432"]
+    ports: ["${DB_PORT:-5432}:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
   mailpit:   # development inbox: SMTP on 1025, web UI on http://localhost:8025
     image: axllent/mailpit
