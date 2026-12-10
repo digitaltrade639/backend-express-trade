@@ -94,6 +94,7 @@ body {
     border-bottom: 1px solid var(--et-line);
     padding: 12px 32px;
     min-height: 48px;
+    flex-shrink: 0;  /* #container is a column flexbox: without this the header squeezes and the user links spill under the breadcrumbs */
 }
 
 #site-name { margin: 0; }
@@ -214,6 +215,17 @@ fieldset.module { margin-bottom: 24px; }
 .form-row:last-child { border-bottom: none; }
 .aligned label { color: var(--et-ink); font-weight: 500; }
 .aligned label.required, label.required { font-weight: 700; color: var(--et-dark); }
+/* Red star on every required field (Django puts .required on the label, or on the column header in table inlines). */
+/* The .aligned selector outranks Django's own `.aligned label:not(.vCheckboxLabel):after { content: '' }`. */
+label.required::after, th.required::after,
+.aligned label.required:not(.vCheckboxLabel)::after {
+    content: "*";
+    margin-left: 3px;
+    color: var(--et-red);
+    font-weight: 700;
+    max-height: none;  /* responsive.css collapses it on small screens */
+    vertical-align: baseline;
+}
 .help, p.help, form p.help, div.help { color: var(--et-muted); }
 
 /* ---- Inputs ---------------------------------------------------------------------------- */
@@ -389,7 +401,8 @@ body.login { background: var(--et-surface); }
 #footer { padding: 0; }
 
 @media (max-width: 767px) {
-    #header { padding: 10px 16px; flex-direction: column; gap: 8px; align-items: flex-start; }
+    #header { padding: 10px 16px; flex-direction: column; gap: 8px; align-items: flex-start; height: auto; }
+    #user-tools { float: none; margin: 0; text-align: left; line-height: 1.6; }
     #site-name .brand-logo { height: 32px; }
     #content { padding: 16px; }
     div.breadcrumbs { padding: 10px 16px; }
