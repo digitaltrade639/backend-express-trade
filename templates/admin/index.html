@@ -1,11 +1,15 @@
 {% extends "admin/index.html" %}
-{% load admin_dashboard log l10n %}
+{% load admin_dashboard log l10n static static_version %}
 {# Admin home: left navigation as on every other page, dashboard (tiles, graphs, lists) in the centre. #}
 
 {% block coltype %}colM{% endblock %}
 
 {# Django hides the sidebar on the home page; show it like everywhere else. #}
 {% block nav-sidebar %}{% include "admin/nav_sidebar.html" %}{% endblock %}
+
+{% block extrahead %}{{ block.super }}
+<script src="{% vstatic 'common/admin/dashboard.js' %}" defer></script>
+{% endblock %}
 
 {% block content %}
 {% admin_dashboard as dash %}
@@ -27,14 +31,18 @@
   </div>
   {% endif %}
 
-  {# ---- graphs ---- #}
+  {# ---- graphs (apps/common/charts.py; hover tooltips from common/admin/dashboard.js) ---- #}
   {% with c=dash.charts %}
   {% if c.requests %}
   <div class="module et-chart et-chart--wide">
     <h2>Enquiries &amp; requests &middot; last 30 days</h2>
     <div class="et-chart-body">
-      <div class="et-legend">
-        {% for s in c.requests.legend %}<span><i style="background:{{ s.color }}"></i>{{ s.name }} <b>{{ s.total }}</b></span>{% endfor %}
+      <div class="et-chart-top">
+        <div class="et-kpi"><span class="et-kpi-value">{{ c.requests.total }}</span><span class="et-kpi-label">requests in 30 days</span></div>
+        <div class="et-kpi"><span class="et-kpi-value">{{ c.requests.busiest }}</span><span class="et-kpi-label">on the busiest day</span></div>
+        <div class="et-chips">
+          {% for s in c.requests.legend %}<span class="et-chip"><i style="background:{{ s.color }}"></i>{{ s.name }} <b>{{ s.total }}</b></span>{% endfor %}
+        </div>
       </div>
       {{ c.requests.svg }}
     </div>
@@ -42,34 +50,52 @@
   {% endif %}
 
   <div class="et-chart-grid">
-    {% if c.by_category is not None %}
-    <div class="module et-chart">
-      <h2>Active products by category</h2>
-      <div class="et-chart-body">{% include "admin/includes/et_bar_rows.html" with rows=c.by_category %}</div>
-    </div>
-    <div class="module et-chart">
-      <h2>Active products by brand</h2>
-      <div class="et-chart-body">{% include "admin/includes/et_bar_rows.html" with rows=c.by_brand %}</div>
-    </div>
-    {% endif %}
-
-    {% if c.pipeline %}
+    {% if c.status %}
     <div class="module et-chart">
       <h2>Request status</h2>
       <div class="et-chart-body">
-        {% for p in c.pipeline %}
-        <div class="et-pipe">
-          <div class="et-pipe-head"><span>{{ p.name }}</span><span class="et-muted">{{ p.total }} total</span></div>
-          <div class="et-pipe-bar">
-            {% for s in p.steps %}{% if s.value %}<a class="et-tone-{{ s.tone }}" style="width:{{ s.pct|unlocalize }}%" href="{{ s.url }}" title="{{ s.label }}: {{ s.value }}"></a>{% endif %}{% endfor %}
-            {% if not p.total %}<span class="et-pipe-empty"></span>{% endif %}
-          </div>
-          <div class="et-pipe-keys">
-            {% for s in p.steps %}<a href="{{ s.url }}"><i class="et-tone-{{ s.tone }}"></i>{{ s.label }} {{ s.value }}</a>{% endfor %}
-          </div>
+        <div class="et-donut-wrap">
+          {{ c.status.svg }}
+          <ul class="et-donut-legend">
+            {% for s in c.status.legend %}
+            <li><i style="background:{{ s.color }}"></i><span>{{ s.label }}</span><b>{{ s.value }}</b><em>{{ s.pct }}%</em></li>
+            {% endfor %}
+          </ul>
         </div>
-        {% endfor %}
+        <div class="et-breakdown">
+          {% for p in c.status.breakdown %}
+          <div class="et-breakdown-row">
+            <span class="et-breakdown-name">{{ p.name }}</span>
+            <span class="et-breakdown-steps">
+              {% for s in p.steps %}<a href="{{ s.url }}" title="{{ p.name }}: {{ s.label }}"><i style="background:{{ s.color }}"></i>{{ s.label }} {{ s.value }}</a>{% endfor %}
+            </span>
+          </div>
+          {% endfor %}
+        </div>
       </div>
+    </div>
+    {% endif %}
+
+    {% if c.by_category %}
+    <div class="module et-chart">
+      <h2>Active products by category</h2>
+      <div class="et-chart-body">
+        {% if c.by_category.total %}
+        <div class="et-donut-wrap">
+          {{ c.by_category.svg }}
+          <ul class="et-donut-legend">
+            {% for s in c.by_category.legend %}
+            <li><i style="background:{{ s.color }}"></i>{% if s.url %}<a href="{{ s.url }}">{{ s.label }}</a>{% else %}<span>{{ s.label }}</span>{% endif %}<b>{{ s.value }}</b><em>{{ s.pct }}%</em></li>
+            {% endfor %}
+          </ul>
+        </div>
+        {% else %}<p class="et-empty">No active products yet.</p>{% endif %}
+      </div>
+    </div>
+
+    <div class="module et-chart">
+      <h2>Active products by brand</h2>
+      <div class="et-chart-body">{% include "admin/includes/et_bar_rows.html" with rows=c.by_brand %}</div>
     </div>
     {% endif %}
 
@@ -77,8 +103,10 @@
     <div class="module et-chart">
       <h2>Confirmed subscribers &middot; 12 weeks</h2>
       <div class="et-chart-body">
-        <div class="et-legend"><span>Now <b>{{ c.subscribers.now }}</b></span>
-          <span>{% if c.subscribers.change >= 0 %}+{% endif %}{{ c.subscribers.change }} in 12 weeks</span></div>
+        <div class="et-chart-top">
+          <div class="et-kpi"><span class="et-kpi-value">{{ c.subscribers.now }}</span><span class="et-kpi-label">confirmed now</span></div>
+          <div class="et-kpi"><span class="et-kpi-value et-kpi-value--{% if c.subscribers.change >= 0 %}up{% else %}down{% endif %}">{% if c.subscribers.change >= 0 %}+{% endif %}{{ c.subscribers.change }}</span><span class="et-kpi-label">in 12 weeks</span></div>
+        </div>
         {{ c.subscribers.svg }}
       </div>
     </div>

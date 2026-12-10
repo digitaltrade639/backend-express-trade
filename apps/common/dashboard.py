@@ -10,19 +10,25 @@ from django.db.models.functions import TruncDate
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.common.charts import bar_rows, column_chart, line_chart
+from apps.common.charts import HALF, area_chart, bar_rows, donut, with_colors
 
 RECENT_LIMIT = 8
 CHART_DAYS = 30
 SUBSCRIBER_WEEKS = 12
 TOP_ROWS = 8
-# one colour per kind of request, the same in the chart and its legend
+# one colour per kind of request, the same in the tooltip text order and the legend
 KIND_COLORS = {
     "Product enquiries": "#e10613",
     "Contact enquiries": "#252525",
     "Meeting requests": "#8a8580",
     "Job applications": "#f4a3a8",
 }
+# Every status of every kind of request, grouped for the status donut.
+STATUS_GROUPS = {
+    "new": "New", "contacted": "In progress", "link_shared": "In progress",
+    "closed": "Done", "completed": "Done", "cancelled": "Cancelled",
+}
+GROUP_COLORS = {"New": "#e10613", "In progress": "#252525", "Done": "#c9c4be", "Cancelled": "#f4a3a8"}
 
 
 def _url(model, view="changelist", query="", args=None):
@@ -145,28 +151,43 @@ def build_charts(user):
 
     charts = {}
     today = timezone.localdate()
-
-    # 1. requests per day, stacked by kind
-    days = [today - timedelta(days=CHART_DAYS - 1 - i) for i in range(CHART_DAYS)]
     kinds = [(ProductEnquiry, "Product enquiries"), (ContactEnquiry, "Contact enquiries"),
              (MeetingRequest, "Meeting requests"), (CareerApplication, "Job applications")]
-    series = [{"name": name, "color": KIND_COLORS[name], "values": _per_day(model.objects.all(), days)}
-              for model, name in kinds if _can(user, model)]
-    if series:
+    kinds = [(model, name) for model, name in kinds if _can(user, model)]
+
+    # 1. requests per day: one smooth area for the total, the split by kind in each day's tooltip
+    if kinds:
+        days = [today - timedelta(days=CHART_DAYS - 1 - i) for i in range(CHART_DAYS)]
+        series = [(name, _per_day(model.objects.all(), days)) for model, name in kinds]
+        totals = [sum(values[i] for _, values in series) for i in range(len(days))]
+        tips = []
+        for i, d in enumerate(days):
+            split = ", ".join(f"{values[i]} {name.lower()}" for name, values in series if values[i])
+            tips.append(f"{d:%a %d %b}: {totals[i]} request{'s' if totals[i] != 1 else ''}"
+                        + (f" ({split})" if split else ""))
         charts["requests"] = {
-            "svg": column_chart([f"{d:%d %b}" for d in days], series, title="Requests per day"),
-            "legend": [{"name": s["name"], "color": s["color"], "total": sum(s["values"])} for s in series],
-            "total": sum(sum(s["values"]) for s in series),
+            "svg": area_chart([f"{d:%d %b}" for d in days], totals, tips=tips, title="Requests per day",
+                              gid="requests"),
+            "legend": [{"name": name, "color": KIND_COLORS[name], "total": sum(values)} for name, values in series],
+            "total": sum(totals),
+            "busiest": max(totals) if totals else 0,
         }
 
     # 2 & 3. where the active products sit
     if _can(user, Product):
         active = Product.objects.filter(is_active=True)
-        by_cat = (active.values("category_id", "category__name").annotate(n=Count("id")).order_by("-n", "category__name")[:TOP_ROWS])
-        charts["by_category"] = bar_rows([
+        by_cat = (active.values("category_id", "category__name").annotate(n=Count("id"))
+                  .order_by("-n", "category__name"))
+        slices = with_colors([
             {"label": r["category__name"], "value": r["n"],
              "url": _url(Product, query=f"is_active__exact=1&category__id__exact={r['category_id']}")}
             for r in by_cat])
+        total_active = sum(s["value"] for s in slices)
+        charts["by_category"] = {
+            "svg": donut(slices, total_active, "products", title="Active products by category"),
+            "legend": [{**s, "pct": round(100 * s["value"] / total_active) if total_active else 0} for s in slices],
+            "total": total_active,
+        }
         by_brand = (active.values("brand_id", "brand__name").annotate(n=Count("id"))
                     .order_by("-n", "brand__name")[:TOP_ROWS])
         charts["by_brand"] = bar_rows([
@@ -175,30 +196,38 @@ def build_charts(user):
                  f"brand__id__exact={r['brand_id']}" if r["brand_id"] else "brand__isnull=True"))}
             for r in by_brand])
 
-    # 4. how far each kind of request has got (new -> contacted/link shared -> closed/completed)
-    pipeline = []
-    for model, name in kinds:
-        if not _can(user, model):
-            continue
-        counts = dict(model.objects.values_list("status").annotate(n=Count("id")))
-        total = sum(counts.values())
-        steps = [{"label": label, "value": counts.get(value, 0),
-                  "pct": round(100 * counts.get(value, 0) / total, 1) if total else 0,
-                  "url": _url(model, query=f"status__exact={value}"), "tone": i}
-                 for i, (value, label) in enumerate(model._meta.get_field("status").choices)]
-        pipeline.append({"name": name, "total": total, "steps": steps})
-    if pipeline:
-        charts["pipeline"] = pipeline
+    # 4. where all requests stand: one donut (New / In progress / Done / Cancelled), split by kind below
+    if kinds:
+        groups = dict.fromkeys(GROUP_COLORS, 0)
+        breakdown = []
+        for model, name in kinds:
+            counts = dict(model.objects.values_list("status").annotate(n=Count("id")))
+            for value, n in counts.items():
+                groups[STATUS_GROUPS.get(value, "In progress")] += n
+            breakdown.append({
+                "name": name, "total": sum(counts.values()),
+                "steps": [{"label": label, "value": counts.get(value, 0),
+                           "color": GROUP_COLORS[STATUS_GROUPS.get(value, "In progress")],
+                           "url": _url(model, query=f"status__exact={value}")}
+                          for value, label in model._meta.get_field("status").choices],
+            })
+        total = sum(groups.values())
+        slices = [{"label": g, "value": n, "color": GROUP_COLORS[g]} for g, n in groups.items()]
+        charts["status"] = {
+            "svg": donut(slices, total, "requests", title="Request status"),
+            "legend": [{**s, "pct": round(100 * s["value"] / total) if total else 0} for s in slices],
+            "breakdown": breakdown,
+        }
 
     # 5. confirmed subscribers at the end of each week
     if _can(user, Subscriber):
         week_ends = [today - timedelta(weeks=SUBSCRIBER_WEEKS - 1 - i) for i in range(SUBSCRIBER_WEEKS)]
-        values = []
-        for end in week_ends:
-            values.append(Subscriber.objects.filter(confirmed_at__date__lte=end).exclude(
-                unsubscribed_at__date__lte=end).count())
+        values = [Subscriber.objects.filter(confirmed_at__date__lte=end)
+                  .exclude(unsubscribed_at__date__lte=end).count() for end in week_ends]
         charts["subscribers"] = {
-            "svg": line_chart([f"{d:%d %b}" for d in week_ends], values, title="Confirmed subscribers"),
+            "svg": area_chart([f"{d:%d %b}" for d in week_ends], values, color="#252525", label_every=3,
+                              tips=[f"Week to {d:%d %b}: {v} confirmed" for d, v in zip(week_ends, values, strict=True)],
+                              title="Confirmed subscribers", W=HALF, gid="subscribers"),
             "now": values[-1], "change": values[-1] - values[0],
         }
     return charts

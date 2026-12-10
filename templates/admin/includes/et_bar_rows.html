@@ -4,8 +4,9 @@
   {% for r in rows %}
   <li>
     <a class="et-bar-label" href="{{ r.url }}" title="{{ r.label }}">{{ r.label }}</a>
-    <span class="et-bar-track"><span class="et-bar-fill" style="width:{{ r.pct|unlocalize }}%"></span></span>
-    <span class="et-bar-value">{{ r.value }}</span>
+    <a class="et-bar-track" href="{{ r.url }}" data-tip="{{ r.label }}: {{ r.value }}">
+      <span class="et-bar-fill{% if forloop.first %} et-bar-fill--top{% endif %}" style="width:{{ r.pct|unlocalize }}%"><b>{{ r.value }}</b></span>
+    </a>
   </li>
   {% endfor %}
 </ul>

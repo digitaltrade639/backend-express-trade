@@ -1,7 +1,7 @@
 {# Meeting notifications bell (header, every admin page). Filled by common/admin/notifications.js. #}
 <div class="et-bell" id="et-bell"
      data-url="{% url 'admin:enquiries_meetingrequest_notifications' %}"
-     data-worker="{% load static %}{% static 'common/admin/notify_worker.js' %}">
+     data-worker="{% load static static_version %}{% vstatic 'common/admin/notify_worker.js' %}">
   <button type="button" class="et-bell-btn" id="et-bell-btn" aria-haspopup="true" aria-expanded="false"
           aria-controls="et-bell-panel" title="Meeting notifications">
     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">

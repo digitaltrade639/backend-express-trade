@@ -1,5 +1,5 @@
 {% extends "admin/base.html" %}
-{% load static %}
+{% load static static_version %}
 {# Admin styled after the public website (express-trade-digital.vercel.app): white header with the logo, brand red #e10613 and charcoal #252525. #}
 
 {% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ site_title|default:"Express Tradecom admin" }}{% endblock %}
@@ -10,9 +10,9 @@
 {# In extrahead, not extrastyle: pages add forms.css / changelists.css to extrastyle after us, and the theme must load last to win. #}
 {% block extrahead %}{{ block.super }}
 <link rel="icon" type="image/svg+xml" href="{% static 'common/admin/favicon.svg' %}">
-<link rel="stylesheet" href="{% static 'common/admin/theme.css' %}">
+<link rel="stylesheet" href="{% vstatic 'common/admin/theme.css' %}">
 {# Alert sound + meeting bell. Loaded on every page so the meeting desk can share the same sound. #}
-<script src="{% static 'common/admin/notifications.js' %}" data-tone="{% static 'common/admin/notify_tone.mp3' %}" defer></script>
+<script src="{% vstatic 'common/admin/notifications.js' %}" data-tone="{% vstatic 'common/admin/notify_tone.mp3' %}" defer></script>
 {% endblock %}
 
 {% block branding %}

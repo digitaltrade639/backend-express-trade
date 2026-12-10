@@ -101,7 +101,9 @@ def test_empty_site_dashboard(admin_client):
 
 def test_graphs_are_drawn_in_the_centre(admin_client, data):
     page, html = text(admin_client)
-    assert html.count('class="et-chart-svg"') == 2  # requests per day + subscribers
+    assert html.count('class="et-chart-svg"') == 2  # area charts: requests per day + subscribers
+    assert html.count('class="et-chart-svg et-donut"') == 2  # donuts: request status + products by category
+    assert "common/admin/dashboard.js" in html  # hover tooltips
     for heading in ("Enquiries & requests · last 30 days", "Active products by category",
                     "Active products by brand", "Request status", "Confirmed subscribers · 12 weeks"):
         assert heading in page
@@ -136,9 +138,29 @@ def test_product_bars_link_to_filtered_lists(admin_client, data):
 
 
 def test_chart_labels_are_escaped():
-    from apps.common.charts import column_chart, line_chart, nice_max
+    from apps.common.charts import area_chart, donut, nice_max
 
-    svg = column_chart(["<b>x</b>"], [{"name": "<script>", "color": "#000", "values": [3]}], label_every=1)
+    svg = area_chart(["<b>x</b>", "y"], [3, 1], tips=["<script>a</script>", "ok"])
     assert "<script>" not in svg and "&lt;script&gt;" in svg and "&lt;b&gt;" in svg
-    assert "<script>" not in line_chart(["<script>"], [1])
+    ring = donut([{"label": "<img src=x>", "value": 2, "color": "#000", "url": "/a?b=1&c=2"}], 2, "<i>items</i>")
+    assert "<img" not in ring and "<i>" not in ring and "&amp;c=2" in ring
     assert [nice_max(v) for v in (0, 3, 7, 8, 9, 41, 250)] == [4, 4, 8, 8, 12, 80, 400]
+
+
+def test_status_donut_groups_every_kind_of_request(admin_client, data):
+    charts = build_dashboard(get_user_model().objects.get(username="admin"))["charts"]
+    legend = {s["label"]: s["value"] for s in charts["status"]["legend"]}
+    # product enquiry: new; contact enquiry: contacted; meeting: new
+    assert legend == {"New": 2, "In progress": 1, "Done": 0, "Cancelled": 0}
+    kinds = [row["name"] for row in charts["status"]["breakdown"]]
+    assert kinds == ["Product enquiries", "Contact enquiries", "Meeting requests", "Job applications"]
+
+
+def test_category_donut_folds_small_categories_into_other(data):
+    from apps.common.charts import with_colors
+
+    rows = [{"label": f"C{i}", "value": 10 - i, "url": f"/c{i}"} for i in range(8)]
+    slices = with_colors(rows, limit=5)
+    assert [s["label"] for s in slices] == ["C0", "C1", "C2", "C3", "C4", "Other"]
+    assert slices[-1]["value"] == 5 + 4 + 3 and slices[-1]["url"] is None
+    assert len({s["color"] for s in slices}) == 6
