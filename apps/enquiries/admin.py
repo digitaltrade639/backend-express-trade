@@ -212,6 +212,8 @@ class MeetingRequestAdmin(DeliveryAdminMixin, admin.ModelAdmin):
             path("desk/<int:pk>/claim/", wrap(self.desk_claim), name="enquiries_meetingrequest_desk_claim"),
             path("desk/<int:pk>/release/", wrap(self.desk_release), name="enquiries_meetingrequest_desk_release"),
             path("desk/<int:pk>/complete/", wrap(self.desk_complete), name="enquiries_meetingrequest_desk_complete"),
+            path("notifications/", wrap(never_cache(self.notifications_data)),
+                 name="enquiries_meetingrequest_notifications"),
         ]
         return custom + super().get_urls()  # before the catch-all "<id>/change/" patterns
 
@@ -269,6 +271,45 @@ class MeetingRequestAdmin(DeliveryAdminMixin, admin.ModelAdmin):
         return JsonResponse({"server_time": now.isoformat(), "poll_seconds": settings.MEETING_DESK_POLL_SECONDS,
                              "claim_seconds": settings.MEETING_CLAIM_SECONDS, "me": request.user.pk,
                              "items": items})
+
+    def notifications_data(self, request):
+        """JSON for the bell in the admin header (every page): open live and scheduled meetings.
+        `needs_action` marks what someone must do now: a live visitor nobody is handling and who
+        has no link yet, or a scheduled request nobody has confirmed. Only what the bell shows is
+        sent (no phone numbers, emails or messages)."""
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+        now = timezone.now()
+        items = []
+        for kind, meetings in (("live", desk_queryset(now)), ("scheduled", desk_scheduled_queryset())):
+            for m in meetings:
+                try:
+                    product = m.product_enquiry.product_name
+                except ObjectDoesNotExist:
+                    product = ""
+                state = claim_state(m, request.user, now)
+                if kind == "live":
+                    needs_action = not m.meet_link and state == "none"
+                else:
+                    needs_action = m.status == MeetingRequest.MeetingStatus.NEW and not m.assigned_to_id
+                items.append({
+                    "id": m.pk, "kind": kind, "name": m.name, "product": product,
+                    "status": m.get_status_display(), "needs_action": needs_action,
+                    "has_link": bool(m.meet_link),
+                    "handled_by": staff_name(m.assigned_to) if state != "none" else "",
+                    "created_at": m.created_at.isoformat(),
+                    "preferred_at": m.preferred_at.isoformat() if m.preferred_at else None,
+                    "url": reverse("admin:enquiries_meetingrequest_change", args=[m.pk]),
+                })
+        items.sort(key=lambda i: i["created_at"], reverse=True)
+        return JsonResponse({
+            "server_time": now.isoformat(),
+            "poll_seconds": settings.MEETING_NOTIFY_POLL_SECONDS,
+            "count": sum(1 for i in items if i["needs_action"]),
+            "desk_url": reverse("admin:enquiries_meetingrequest_desk"),
+            "list_url": reverse("admin:enquiries_meetingrequest_changelist"),
+            "items": items,
+        })
 
     def _conflict(self, exc):
         return JsonResponse({"error": f"{exc.holder} is handling this request. Use Take over if you need to step in.",

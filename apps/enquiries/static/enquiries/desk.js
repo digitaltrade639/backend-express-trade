@@ -35,9 +35,15 @@
   var flashTimer = null;
 
   // ---------- alerts ----------
-  function soundReady() { return !!audioCtx && audioCtx.state === "running"; }
+  function soundReady() {
+    // the admin-wide player (common/admin/notifications.js) is the one that actually plays the tone
+    if (window.ETAlerts) { return window.ETAlerts.soundReady(); }
+    return !!audioCtx && audioCtx.state === "running";
+  }
 
   function beep(times) {
+    // The admin-wide alert sound (common/admin/notifications.js), so the desk and the bell sound the same.
+    if (window.ETAlerts) { window.ETAlerts.arm(); window.ETAlerts.play(times); return; }
     if (!audioCtx) { return; }
     var t = audioCtx.currentTime + 0.05;
     for (var i = 0; i < times; i++) {
@@ -55,9 +61,18 @@
     }
   }
 
-  var PREF_KEY = "deskAlertsEnabled";   // remembered across reloads: the browser only keeps the notification permission
+  // One on/off setting for the desk and the bell in the header (remembered across reloads: the
+  // browser only keeps the notification permission). The desk's older setting still counts.
+  var PREF_KEY = "etAlertsOn";
+  var OLD_PREF_KEY = "deskAlertsEnabled";
   function prefOn() {
-    try { return window.localStorage.getItem(PREF_KEY) === "1"; } catch (e) { return false; }
+    try {
+      if (window.localStorage.getItem(OLD_PREF_KEY) === "1") {
+        window.localStorage.setItem(PREF_KEY, "1");
+        window.localStorage.removeItem(OLD_PREF_KEY);
+      }
+      return window.localStorage.getItem(PREF_KEY) === "1";
+    } catch (e) { return false; }
   }
   function setPref() {
     try { window.localStorage.setItem(PREF_KEY, "1"); } catch (e) { /* storage blocked: fall back to the button */ }
@@ -73,6 +88,7 @@
         audioCtx.onstatechange = refreshBanner;   // the browser can suspend it again, e.g. after a long idle
       }
       if (audioCtx) { audioCtx.resume().then(refreshBanner, refreshBanner); }
+      if (window.ETAlerts) { window.ETAlerts.arm(); }
     } catch (e) { /* no audio available */ }
     refreshBanner();
   }
@@ -94,11 +110,11 @@
     var on = soundOn || remembered;
     bannerEl.className = "desk-banner " + (soundOn ? "desk-banner--on" : "desk-banner--off");
     if (soundOn) {
-      bannerEl.textContent = "Alerts are on: you will hear a sound" + (notifOk ? " and see a notification" : " (notifications are blocked in this browser)") + " for each new request nobody is handling yet.";
+      bannerEl.textContent = "Alerts are on: you will hear the alert tone" + (notifOk ? " and get a desktop notification" : " (desktop notifications are blocked in this browser)") + " for each new request nobody is handling yet, on any admin page.";
     } else if (remembered) {
       bannerEl.textContent = "Notifications are allowed, but the SOUND is not active yet: click anywhere on this page (browsers require a click), then press Test sound.";
     } else {
-      bannerEl.textContent = "Alerts are off. Click the button so this page can play a sound and show a notification when a visitor is waiting.";
+      bannerEl.textContent = "Alerts are off. Turn them on to hear the alert tone and get a desktop notification when a visitor is waiting, on any admin page (also with the browser minimised).";
     }
     enableBtn.hidden = on && notifOk;
   }
@@ -107,6 +123,10 @@
   if (testBtn) {
     testBtn.addEventListener("click", function () {
       armAudio();
+      if (window.ETAlerts) {
+        window.ETAlerts.arm().then(function () { window.ETAlerts.play(2); refreshBanner(); }, refreshBanner);
+        return;
+      }
       var ctx = audioCtx;
       if (!ctx) { bannerEl.textContent = "This browser cannot play sound for the page."; return; }
       ctx.resume().then(function () { beep(2); refreshBanner(); });
@@ -116,7 +136,8 @@
   enableBtn.addEventListener("click", function () {
     // Browsers only allow sound and notification permission after a click.
     armAudio();
-    if (audioCtx) { audioCtx.resume().then(function () { beep(1); }); }
+    if (window.ETAlerts) { window.ETAlerts.arm().then(function () { window.ETAlerts.play(1); refreshBanner(); }); }
+    else if (audioCtx) { audioCtx.resume().then(function () { beep(1); }); }
     setPref();
     if ("Notification" in window && Notification.permission === "default") {
       Notification.requestPermission().then(refreshBanner);
@@ -125,6 +146,8 @@
   });
 
   function notify(title, item) {
+    // One alert per request across all admin tabs and the header bell (they share this check).
+    if (window.ETAlerts && title === "New Google Meet request" && !window.ETAlerts.claim("meet-" + item.id)) { return; }
     if (audioCtx && audioCtx.state !== "running") {
       audioCtx.resume().then(function () { beep(3); }, function () { /* still blocked until the next click */ });
     } else {

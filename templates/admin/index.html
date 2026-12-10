@@ -1,0 +1,133 @@
+{% extends "admin/index.html" %}
+{% load admin_dashboard log l10n %}
+{# Admin home: left navigation as on every other page, dashboard (tiles, graphs, lists) in the centre. #}
+
+{% block coltype %}colM{% endblock %}
+
+{# Django hides the sidebar on the home page; show it like everywhere else. #}
+{% block nav-sidebar %}{% include "admin/nav_sidebar.html" %}{% endblock %}
+
+{% block content %}
+{% admin_dashboard as dash %}
+<div id="content-main" class="et-dashboard">
+
+  {% if dash.tiles %}
+  <div class="et-tiles">
+    {% for t in dash.tiles %}
+    <div class="et-tile{% if t.highlight %} et-tile--hot{% endif %}">
+      <div class="et-tile-label">{% if t.url %}<a href="{{ t.url }}">{{ t.label }}</a>{% else %}{{ t.label }}{% endif %}</div>
+      {% if t.value is not None %}<div class="et-tile-value">{{ t.value }}</div>{% endif %}
+      {% if t.parts %}
+      <ul class="et-tile-parts">
+        {% for part in t.parts %}<li>{% if part.url %}<a href="{{ part.url }}">{{ part.text }}</a>{% else %}{{ part.text }}{% endif %}</li>{% endfor %}
+      </ul>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {# ---- graphs ---- #}
+  {% with c=dash.charts %}
+  {% if c.requests %}
+  <div class="module et-chart et-chart--wide">
+    <h2>Enquiries &amp; requests &middot; last 30 days</h2>
+    <div class="et-chart-body">
+      <div class="et-legend">
+        {% for s in c.requests.legend %}<span><i style="background:{{ s.color }}"></i>{{ s.name }} <b>{{ s.total }}</b></span>{% endfor %}
+      </div>
+      {{ c.requests.svg }}
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="et-chart-grid">
+    {% if c.by_category is not None %}
+    <div class="module et-chart">
+      <h2>Active products by category</h2>
+      <div class="et-chart-body">{% include "admin/includes/et_bar_rows.html" with rows=c.by_category %}</div>
+    </div>
+    <div class="module et-chart">
+      <h2>Active products by brand</h2>
+      <div class="et-chart-body">{% include "admin/includes/et_bar_rows.html" with rows=c.by_brand %}</div>
+    </div>
+    {% endif %}
+
+    {% if c.pipeline %}
+    <div class="module et-chart">
+      <h2>Request status</h2>
+      <div class="et-chart-body">
+        {% for p in c.pipeline %}
+        <div class="et-pipe">
+          <div class="et-pipe-head"><span>{{ p.name }}</span><span class="et-muted">{{ p.total }} total</span></div>
+          <div class="et-pipe-bar">
+            {% for s in p.steps %}{% if s.value %}<a class="et-tone-{{ s.tone }}" style="width:{{ s.pct|unlocalize }}%" href="{{ s.url }}" title="{{ s.label }}: {{ s.value }}"></a>{% endif %}{% endfor %}
+            {% if not p.total %}<span class="et-pipe-empty"></span>{% endif %}
+          </div>
+          <div class="et-pipe-keys">
+            {% for s in p.steps %}<a href="{{ s.url }}"><i class="et-tone-{{ s.tone }}"></i>{{ s.label }} {{ s.value }}</a>{% endfor %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    {% if c.subscribers %}
+    <div class="module et-chart">
+      <h2>Confirmed subscribers &middot; 12 weeks</h2>
+      <div class="et-chart-body">
+        <div class="et-legend"><span>Now <b>{{ c.subscribers.now }}</b></span>
+          <span>{% if c.subscribers.change >= 0 %}+{% endif %}{{ c.subscribers.change }} in 12 weeks</span></div>
+        {{ c.subscribers.svg }}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+  {% endwith %}
+
+  {% if dash.show_recent %}
+  <div class="module et-recent">
+    <h2>Latest enquiries &amp; requests</h2>
+    {% if dash.recent %}
+    <table>
+      <thead><tr><th>Type</th><th>From</th><th>About</th><th>Status</th><th>Received</th></tr></thead>
+      <tbody>
+        {% for r in dash.recent %}
+        <tr>
+          <td class="et-kind">{{ r.kind }}</td>
+          <td><a href="{{ r.url }}">{{ r.name }}</a></td>
+          <td class="et-detail">{{ r.detail|truncatechars:70 }}</td>
+          <td><span class="et-status{% if r.is_new %} et-status--new{% endif %}">{{ r.status }}</span></td>
+          <td class="et-when" title="{{ r.created_at }}">{{ r.created_at|timesince }} ago</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="et-empty">Nothing yet. Enquiries, meeting requests and job applications from the website appear here.</p>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {# Django's "Recent actions", moved into the centre (the right-hand column is gone to give the graphs room). #}
+  <div class="module et-myactions" id="recent-actions-module">
+    <h2>My recent actions</h2>
+    {% get_admin_log 8 as admin_log for_user user %}
+    {% if not admin_log %}
+      <p class="et-empty">None yet.</p>
+    {% else %}
+    <ul class="actionlist">
+      {% for entry in admin_log %}
+      <li class="{% if entry.is_addition %}addlink{% endif %}{% if entry.is_change %}changelink{% endif %}{% if entry.is_deletion %}deletelink{% endif %}">
+        {% if entry.is_deletion or not entry.get_admin_url %}{{ entry.object_repr }}{% else %}<a href="{{ entry.get_admin_url }}">{{ entry.object_repr }}</a>{% endif %}
+        <span class="mini quiet">{% if entry.content_type %}{{ entry.content_type.name|capfirst }}{% endif %} &middot; {{ entry.action_time|timesince }} ago</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block sidebar %}{% endblock %}

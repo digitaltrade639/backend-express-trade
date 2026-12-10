@@ -1,0 +1,30 @@
+{# Meeting notifications bell (header, every admin page). Filled by common/admin/notifications.js. #}
+<div class="et-bell" id="et-bell"
+     data-url="{% url 'admin:enquiries_meetingrequest_notifications' %}"
+     data-worker="{% load static %}{% static 'common/admin/notify_worker.js' %}">
+  <button type="button" class="et-bell-btn" id="et-bell-btn" aria-haspopup="true" aria-expanded="false"
+          aria-controls="et-bell-panel" title="Meeting notifications">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
+      <path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-1.7 1.7A1 1 0 0 0 4 19.4h16a1 1 0 0 0 .7-1.7L19 16Z"/>
+    </svg>
+    <span class="et-bell-badge" id="et-bell-badge" hidden>0</span>
+    <span class="visually-hidden" id="et-bell-label">Meeting notifications</span>
+  </button>
+  <div class="et-bell-panel" id="et-bell-panel" role="dialog" aria-label="Meeting notifications" hidden>
+    <div class="et-bell-head">
+      <strong>Meeting notifications</strong>
+      <span class="et-bell-status" id="et-bell-status"></span>
+    </div>
+    <div class="et-bell-alerts" id="et-bell-alerts">
+      <p id="et-bell-alerts-text"></p>
+      <button type="button" class="button" id="et-bell-enable">Turn on alerts</button>
+      <button type="button" class="button" id="et-bell-test">Test sound</button>
+    </div>
+    <ul class="et-bell-list" id="et-bell-list"></ul>
+    <p class="et-bell-empty" id="et-bell-empty" hidden>No open meeting requests.</p>
+    <div class="et-bell-foot">
+      <a href="{% url 'admin:enquiries_meetingrequest_desk' %}">Open meeting desk</a>
+      <a href="{% url 'admin:enquiries_meetingrequest_changelist' %}">All meeting requests</a>
+    </div>
+  </div>
+</div>

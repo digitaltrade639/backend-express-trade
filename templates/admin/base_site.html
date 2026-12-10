@@ -11,6 +11,8 @@
 {% block extrahead %}{{ block.super }}
 <link rel="icon" type="image/svg+xml" href="{% static 'common/admin/favicon.svg' %}">
 <link rel="stylesheet" href="{% static 'common/admin/theme.css' %}">
+{# Alert sound + meeting bell. Loaded on every page so the meeting desk can share the same sound. #}
+<script src="{% static 'common/admin/notifications.js' %}" data-tone="{% static 'common/admin/notify_tone.mp3' %}" defer></script>
 {% endblock %}
 
 {% block branding %}
@@ -21,5 +23,8 @@
   </a>
 </div>
 {% endblock %}
+
+{# Bell with meeting notifications, before "Welcome, ...": only for staff who may see meeting requests. #}
+{% block welcome-msg %}{% if perms.enquiries.view_meetingrequest %}{% include "admin/includes/et_bell.html" %}{% endif %}{{ block.super }}{% endblock %}
 
 {% block nav-global %}{% endblock %}

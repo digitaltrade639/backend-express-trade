@@ -1,0 +1,14 @@
+{% load l10n %}
+{% if rows %}
+<ul class="et-bars">
+  {% for r in rows %}
+  <li>
+    <a class="et-bar-label" href="{{ r.url }}" title="{{ r.label }}">{{ r.label }}</a>
+    <span class="et-bar-track"><span class="et-bar-fill" style="width:{{ r.pct|unlocalize }}%"></span></span>
+    <span class="et-bar-value">{{ r.value }}</span>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="et-empty">No active products yet.</p>
+{% endif %}

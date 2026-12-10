@@ -17,15 +17,14 @@
      data-poll="{{ poll_seconds }}" data-can-paste="{% if can_paste %}1{% else %}0{% endif %}">
   <form id="desk-csrf" hidden>{% csrf_token %}</form>
 
-  <div id="desk-banner" class="desk-banner desk-banner--off">
-    Alerts are <strong>off</strong>. Click the button so this page can play a sound and show a notification
-    when a visitor is waiting.
+  <div class="desk-alerts">
+    <div id="desk-banner" class="desk-banner desk-banner--off">Checking alerts...</div>
+    <div class="desk-alert-actions">
+      <button type="button" id="desk-enable" class="button default">Turn on alerts</button>
+      <button type="button" id="desk-test" class="button">Test sound</button>
+      <span id="desk-status" class="desk-status">Starting...</span>
+    </div>
   </div>
-  <p>
-    <button type="button" id="desk-enable" class="button">Enable alerts (sound + notifications)</button>
-    <button type="button" id="desk-test" class="button">Test sound</button>
-    <span id="desk-status" class="desk-status">Starting...</span>
-  </p>
 
   <h2 class="desk-h">Live requests <small>(visitors waiting, and calls in progress until you mark them completed)</small></h2>
   <div id="desk-empty" class="desk-empty" hidden>Nothing live right now. This page checks again automatically.</div>

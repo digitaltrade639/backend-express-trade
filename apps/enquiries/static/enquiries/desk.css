@@ -1,27 +1,101 @@
-.desk-banner { padding: 10px 14px; border-radius: 4px; margin-bottom: 10px; }
-.desk-banner--off { background: #fff3cd; border: 1px solid #e0c36a; }
-.desk-banner--on { background: #d9f2dd; border: 1px solid #7bbf86; }
-.desk-status { margin-left: 12px; color: #666; }
-.desk-empty { padding: 24px; text-align: center; color: #666; border: 1px dashed #bbb; border-radius: 4px; }
-.desk-card { border: 1px solid #ccc; border-left: 6px solid #2e7d32; border-radius: 4px; padding: 12px 14px; margin: 10px 0; background: #fff; }
+/* Meeting desk, in the admin theme (common/admin/theme.css: --et-* colours, black section bars).
+ * The coloured left edge of a card says what it needs:
+ *   red        a visitor is waiting and nobody is handling it (amber after 1 min, deep red after 3)
+ *   charcoal   you are handling it
+ *   grey       a colleague is handling it
+ *   muted      the link was sent; the call is on until someone marks it completed */
+
+/* ---- alerts bar ---- */
+.desk-alerts {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px;
+    background: #fff; border: 1px solid var(--et-line); border-radius: var(--et-radius);
+    box-shadow: var(--et-shadow); padding: 12px 16px; margin-bottom: 24px;
+}
+.desk-banner { flex: 1 1 420px; padding: 0 0 0 30px; position: relative; font-size: 0.875rem; line-height: 1.45; }
+.desk-banner::before {
+    content: ""; position: absolute; left: 4px; top: 3px;
+    width: 14px; height: 14px; border-radius: 50%;
+}
+.desk-banner--off::before { background: #a39e98; box-shadow: 0 0 0 4px #eeebe7; }
+.desk-banner--on::before { background: #1f9d55; box-shadow: 0 0 0 4px #dcf2e4; }
+.desk-alert-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.desk-alert-actions .button { padding: 8px 14px; font-size: 0.8125rem; }
+.desk-status { color: var(--et-muted); font-size: 0.75rem; margin-left: 4px; }
+
+/* ---- section bars, same as every module heading ---- */
+.desk-h {
+    display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px;
+    margin: 0 0 14px; padding: 12px 16px;
+    background: var(--et-heading-bg); color: var(--et-heading-fg);
+    border-radius: var(--et-radius);
+    font-size: 0.75rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase;
+}
+.desk-h small { font-weight: 400; letter-spacing: 0; text-transform: none; font-size: 0.75rem; opacity: .75; }
+#desk-list, #desk-sched-list {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(440px, 1fr)); gap: 16px;
+    margin-bottom: 28px;
+}
+.desk-empty {
+    padding: 28px; margin-bottom: 28px; text-align: center; color: var(--et-muted);
+    border: 1px dashed var(--border-color); border-radius: var(--et-radius); background: #fff;
+}
+
+/* ---- cards ---- */
+.desk-card {
+    position: relative; display: flex; flex-direction: column; gap: 3px;
+    background: #fff; border: 1px solid var(--et-line); border-left: 5px solid var(--et-red);
+    border-radius: var(--et-radius); box-shadow: var(--et-shadow);
+    padding: 14px 16px 12px;
+}
 .desk-card--warn { border-left-color: #f0a500; }
-.desk-card--urgent { border-left-color: #c62828; background: #fff6f6; }
-.desk-card--done { border-left-color: #888; background: #f7f7f7; }
-.desk-card h3 { margin: 0 0 6px; font-size: 15px; }
-.desk-meta { color: #555; margin: 2px 0; }
-.desk-wait { font-weight: bold; float: right; }
-.desk-form { margin-top: 8px; }
-.desk-form input[type=text] { width: 60%; min-width: 260px; }
-.desk-msg { margin-left: 8px; }
-.desk-msg--ok { color: #2e7d32; }
-.desk-msg--err { color: #c62828; }
-.desk-h { margin: 22px 0 6px; font-size: 16px; }
-.desk-h small { font-weight: normal; color: #777; }
-.desk-card--mine { border-left-color: #1565c0; background: #f2f7fd; }
-.desk-card--other { border-left-color: #8e24aa; background: #faf5fc; }
-.desk-owner { font-weight: bold; }
-.desk-actions { margin-top: 8px; }
-.desk-actions .button { margin-right: 6px; }
-.desk-complete { margin-left: 12px; }
+.desk-card--urgent { border-left-color: #a3040d; background: var(--et-red-tint); }
+.desk-card--mine { border-left-color: var(--et-dark); }
+.desk-card--other { border-left-color: #a39e98; background: #fbfaf8; }
+.desk-card--done { border-left-color: #cfcac4; background: var(--et-surface); }
+.desk-card h3 { margin: 0 0 4px; padding-right: 110px; font-size: 1.0625rem; font-weight: 700; color: var(--et-dark); }
+.desk-wait {
+    position: absolute; top: 12px; right: 14px;
+    padding: 3px 10px; border-radius: 999px;
+    background: var(--et-red); color: #fff;
+    font-size: 0.75rem; font-weight: 700; white-space: nowrap;
+}
+.desk-wait:empty { display: none; }
+.desk-card--warn .desk-wait { background: #f0a500; }
+.desk-card--urgent .desk-wait { background: #a3040d; animation: desk-pulse 1.6s ease-in-out infinite; }
+@keyframes desk-pulse { 50% { box-shadow: 0 0 0 6px rgba(163, 4, 13, .15); } }
+@media (prefers-reduced-motion: reduce) { .desk-card--urgent .desk-wait { animation: none; } }
+.desk-meta { color: var(--et-ink); font-size: 0.8125rem; margin: 0; overflow-wrap: anywhere; }
+.desk-meta a:link, .desk-meta a:visited { color: var(--et-red-dark); font-weight: 600; }
+.desk-owner {
+    align-self: flex-start; margin-top: 6px;
+    padding: 3px 10px; border-radius: 999px; background: var(--et-surface);
+    font-weight: 600; font-size: 0.75rem; color: var(--et-dark);
+}
+.desk-card--mine .desk-owner { background: var(--et-dark); color: #fff; }
+.desk-card--other .desk-owner, .desk-card--done .desk-owner { background: #e7e3de; }
+
+/* ---- actions ---- */
+.desk-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.desk-actions .button { margin: 0; padding: 8px 14px; font-size: 0.8125rem; }
 .desk-complete[disabled] { opacity: .45; cursor: not-allowed; }
-.desk-form input[type=text][disabled] { background: #eee; color: #777; }
+.desk-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.desk-form input[type=text] { flex: 1 1 240px; min-width: 0; width: auto; }
+.desk-form input[type=text][disabled] { background: var(--et-surface); color: var(--et-muted); }
+.desk-form .button { padding: 9px 16px; font-size: 0.8125rem; }
+.desk-form .button[disabled] { opacity: .45; cursor: not-allowed; }
+.desk-msg { font-size: 0.8125rem; }
+.desk-msg--ok { color: #1f7a45; font-weight: 600; }
+.desk-msg--err { color: var(--error-fg); font-weight: 600; }
+.desk-msg:empty { display: none; }
+.desk-card > .desk-meta:last-child { margin-top: 8px; }
+
+#meeting-desk > .help {
+    background: #fff; border: 1px solid var(--et-line); border-radius: var(--et-radius);
+    padding: 14px 16px; line-height: 1.6; color: var(--et-ink);
+}
+
+@media (max-width: 767px) {
+    #desk-list, #desk-sched-list { grid-template-columns: 1fr; }
+    .desk-card h3 { padding-right: 0; }
+    .desk-wait { position: static; align-self: flex-start; margin-bottom: 4px; }
+}

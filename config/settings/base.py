@@ -149,6 +149,7 @@ MEETING_LIVE_WAIT_SECONDS = env.int("MEETING_LIVE_WAIT_SECONDS", default=300)   
 MEETING_LINK_TTL_SECONDS = env.int("MEETING_LINK_TTL_SECONDS", default=86400)   # link no longer shown after this
 MEETING_POLL_SECONDS = env.int("MEETING_POLL_SECONDS", default=3)               # hint sent to the frontend
 MEETING_DESK_POLL_SECONDS = env.int("MEETING_DESK_POLL_SECONDS", default=4)     # staff desk refresh interval
+MEETING_NOTIFY_POLL_SECONDS = env.int("MEETING_NOTIFY_POLL_SECONDS", default=10)  # bell in the admin header
 # A staff member's claim on a LIVE request lapses if no link was provided within this time, so the
 # request is offered to everyone again. (Claims on scheduled requests never lapse.)
 MEETING_CLAIM_SECONDS = env.int("MEETING_CLAIM_SECONDS", default=120)
