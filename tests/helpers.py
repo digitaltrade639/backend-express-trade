@@ -7,8 +7,11 @@ PNG = (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08
 
 def product_form(category_pk, name, **extra):
     """POST body for the admin 'add product' page, including its inline tables."""
+    from apps.catalog.models import Brand
+
+    brand, _ = Brand.objects.get_or_create(name="Test Brand")  # brand is required in the admin
     data = {
-        "name": name, "category": category_pk,
+        "name": name, "category": category_pk, "brand": brand.pk,
         "short_description": "Short text",
         "images-TOTAL_FORMS": "1", "images-INITIAL_FORMS": "0", "images-MIN_NUM_FORMS": "0",
         "images-MAX_NUM_FORMS": "1", 

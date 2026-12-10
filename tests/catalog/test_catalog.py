@@ -214,3 +214,24 @@ def test_admin_saves_the_youtube_link_after_short_description(admin_client, tree
     res = admin_client.post("/admin/catalog/product/add/", bad)
     assert res.status_code == 200 and "Enter a YouTube link" in res.content.decode()
     assert not Product.objects.filter(name="Bad Lamp").exists()
+
+
+def test_admin_requires_a_brand(admin_client, tree, settings, tmp_path):
+    from tests.helpers import product_form
+
+    settings.MEDIA_ROOT = tmp_path
+    page = admin_client.get("/admin/catalog/product/add/").content.decode()
+    assert '<label class="required" for="id_brand">' in page  # red star
+
+    data = product_form(tree[0].pk, "No Brand Lamp", sub_category=tree[1].pk)
+    data["brand"] = ""
+    res = admin_client.post("/admin/catalog/product/add/", data)
+    assert res.status_code == 200 and "This field is required." in res.content.decode()
+    assert not Product.objects.filter(name="No Brand Lamp").exists()
+
+
+def test_products_without_a_brand_still_work_outside_the_admin(client, tree):
+    """Only the admin form insists on a brand: the column stays optional for imports and older rows."""
+    product = make_product(tree[1], name="Old Lamp")
+    assert product.brand is None
+    assert client.get(f"/api/v1/products/{product.slug}/").status_code == 200

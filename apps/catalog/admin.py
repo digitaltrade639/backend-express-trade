@@ -92,7 +92,12 @@ class ProductAdmin(admin.ModelAdmin):
     def formfield_for_dbfield(self, db_field, request, **kwargs):
         if db_field.name == "youtube_url":
             kwargs["assume_scheme"] = "https"  # "youtu.be/x" typed without a scheme becomes https://youtu.be/x
-        return super().formfield_for_dbfield(db_field, request, **kwargs)
+        field = super().formfield_for_dbfield(db_field, request, **kwargs)
+        if db_field.name == "brand" and field is not None:
+            # Required for staff here; the column stays nullable so older products, the CSV import
+            # and the API keep working without a brand.
+            field.required = True
+        return field
 
     @admin.action(description="Re-read text from PDFs of selected products")
     def reindex_pdfs(self, request, queryset):
