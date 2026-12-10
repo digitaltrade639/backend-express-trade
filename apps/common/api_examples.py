@@ -179,6 +179,7 @@ EXAMPLES = {'GET /api/v1/categories/': {'200': {'categories': {'summary': 'Top-l
                                                                                             'ring pendant '
                                                                                             'light for homes '
                                                                                             'and offices.',
+                                                                         'youtube_url': 'https://youtu.be/VIDEO_ID',
                                                                          'images': [{'id': 3,
                                                                                      'image': 'https://api.example.com/media/products/photo.webp',
                                                                                      'thumbnail': 'https://api.example.com/media/products/thumbs/photo.webp',

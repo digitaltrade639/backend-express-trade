@@ -16,6 +16,20 @@ def validate_site_link(value):
     validate_absolute_http_url(value)
 
 
+_YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "www.youtu.be"}
+
+
+def validate_youtube_url(value):
+    """A full http(s) link to a YouTube video (youtube.com or youtu.be)."""
+    if not value:
+        return
+    from urllib.parse import urlsplit
+
+    validate_absolute_http_url(value)
+    if (urlsplit(value).hostname or "").lower() not in _YOUTUBE_HOSTS:
+        raise ValidationError("Enter a YouTube link, e.g. https://www.youtube.com/watch?v=... or https://youtu.be/...")
+
+
 def validate_absolute_http_url(value):
     try:
         _http_url(value)

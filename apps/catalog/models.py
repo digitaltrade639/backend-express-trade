@@ -9,6 +9,7 @@ from apps.common.files import validate_pdf
 from apps.common.html import clean_html
 from apps.common.images import optimise_image
 from apps.common.models import TimeStampedModel
+from apps.common.validators import validate_youtube_url
 
 THUMBNAIL_SIDE = 480  # listing cards; full images are served by the detail endpoint
 
@@ -104,6 +105,9 @@ class Product(TimeStampedModel):
     is_ambiance = models.BooleanField(
         default=True, help_text="Tick for products of the Ambiance vertical (shown on the Ambiance page)")
     short_description = models.CharField(max_length=300, blank=True)
+    youtube_url = models.URLField(
+        "YouTube link", max_length=300, blank=True, validators=[validate_youtube_url],
+        help_text="Optional product video, e.g. https://www.youtube.com/watch?v=... or https://youtu.be/...")
     description = models.TextField(blank=True, help_text="Product overview (HTML allowed).")
     key_features = models.JSONField(default=list, blank=True, help_text="List of short feature strings.")
     is_featured = models.BooleanField(default=True)

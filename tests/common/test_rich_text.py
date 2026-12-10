@@ -2,11 +2,9 @@ import re
 
 import pytest
 from django.contrib.staticfiles import finders
-from django.core.files.uploadedfile import SimpleUploadedFile
 
-from apps.catalog.models import Category, Product
+from apps.catalog.models import Category
 from apps.common.html import ALLOWED_TAGS, clean_html
-from tests.helpers import PNG, product_form
 
 pytestmark = pytest.mark.django_db
 

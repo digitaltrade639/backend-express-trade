@@ -167,3 +167,50 @@ def test_brand_list_and_detail(client):
     assert set(data[0]) == {"id", "name", "slug", "logo", "image", "description"}
     assert client.get("/api/v1/brands/usha/").json()["data"]["name"] == "Usha"
     assert client.get("/api/v1/brands/hidden/").status_code == 404
+
+
+@pytest.mark.parametrize("url", [
+    "https://www.youtube.com/watch?v=abc123XYZ00",
+    "https://youtu.be/abc123XYZ00",
+    "https://m.youtube.com/watch?v=abc123XYZ00",
+])
+def test_youtube_link_accepts_youtube_addresses(tree, url):
+    product = make_product(tree[1], youtube_url=url)
+    product.full_clean()
+
+
+@pytest.mark.parametrize("url", [
+    "https://vimeo.com/123",
+    "https://youtube.com.evil.example/watch?v=x",
+    "javascript:alert(1)",
+    "youtube.com/watch?v=x",
+])
+def test_youtube_link_rejects_other_sites(tree, url):
+    product = make_product(tree[1], youtube_url=url)
+    with pytest.raises(ValidationError) as err:
+        product.full_clean()
+    assert "youtube_url" in err.value.message_dict
+
+
+def test_youtube_link_is_in_the_product_api(client, tree):
+    product = make_product(tree[1], youtube_url="https://youtu.be/abc123XYZ00")
+    data = client.get(f"/api/v1/products/{product.slug}/").json()["data"]
+    assert data["youtube_url"] == "https://youtu.be/abc123XYZ00"
+
+
+def test_admin_saves_the_youtube_link_after_short_description(admin_client, tree, settings, tmp_path):
+    from tests.helpers import product_form
+
+    settings.MEDIA_ROOT = tmp_path
+    page = admin_client.get("/admin/catalog/product/add/").content.decode()
+    assert page.index('name="short_description"') < page.index('name="youtube_url"') < page.index('name="is_ambiance"')
+
+    data = product_form(tree[0].pk, "Video Lamp", sub_category=tree[1].pk,
+                        youtube_url="https://www.youtube.com/watch?v=abc123XYZ00")
+    assert admin_client.post("/admin/catalog/product/add/", data).status_code == 302
+    assert Product.objects.get(name="Video Lamp").youtube_url == "https://www.youtube.com/watch?v=abc123XYZ00"
+
+    bad = product_form(tree[0].pk, "Bad Lamp", sub_category=tree[1].pk, youtube_url="https://vimeo.com/123")
+    res = admin_client.post("/admin/catalog/product/add/", bad)
+    assert res.status_code == 200 and "Enter a YouTube link" in res.content.decode()
+    assert not Product.objects.filter(name="Bad Lamp").exists()

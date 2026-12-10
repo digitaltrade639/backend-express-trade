@@ -150,7 +150,7 @@ class ProductDetailSerializer(ProductListSerializer):
 
     class Meta(ProductListSerializer.Meta):
         fields = ProductListSerializer.Meta.fields + [
-            "description", "key_features", "seo_title", "seo_description",
+            "description", "key_features", "seo_title", "seo_description", "youtube_url",
             "images", "specs", "variants", "documents", "related_products",
         ]
 

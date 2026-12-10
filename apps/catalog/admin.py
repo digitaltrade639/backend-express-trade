@@ -81,12 +81,18 @@ class DocumentInline(admin.StackedInline):
 
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
-    fields = ("name", "brand", "category", "sub_category", "short_description", "is_ambiance", "is_featured", "is_active")
+    fields = ("name", "brand", "category", "sub_category", "short_description", "youtube_url",
+              "is_ambiance", "is_featured", "is_active")
     list_display = ("name", "brand", "category", "sub_category", "is_ambiance", "is_active", "is_featured", "updated_at")
     list_filter = ("is_active", "is_featured", "is_ambiance", "brand", "category")
     search_fields = ("name", "short_description")
     inlines = [ImageInline, DocumentInline]
     actions = ["publish", "unpublish", "reindex_pdfs"]
+
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        if db_field.name == "youtube_url":
+            kwargs["assume_scheme"] = "https"  # "youtu.be/x" typed without a scheme becomes https://youtu.be/x
+        return super().formfield_for_dbfield(db_field, request, **kwargs)
 
     @admin.action(description="Re-read text from PDFs of selected products")
     def reindex_pdfs(self, request, queryset):
