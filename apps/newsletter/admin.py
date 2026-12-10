@@ -1,4 +1,5 @@
 import csv
+import logging
 
 from django.conf import settings
 from django.contrib import admin, messages
@@ -12,11 +13,25 @@ from apps.common.background import run_in_background
 from .models import Campaign, Subscriber
 from .services import (
     check_can_start,
+    confirm_url,
     process_campaign,
     send_confirmation,
     send_test,
     start_campaign,
 )
+
+logger = logging.getLogger(__name__)
+
+
+def _send_test_and_log(campaign_pk, email):
+    """Background job for the "send a test" action: the admin page has already returned, so a
+    failure can only be logged."""
+    campaign = Campaign.objects.filter(pk=campaign_pk).first()
+    if campaign is None:
+        return
+    error = send_test(campaign, email)
+    if error:
+        logger.error("Test email for campaign %s failed: %s", campaign_pk, error)
 
 
 def _csv_safe(value):
@@ -30,7 +45,9 @@ class SubscriberAdmin(admin.ModelAdmin):
     """Subscribers can only join through the double opt-in flow (or the import command), so
     staff cannot add them here. Deleting is allowed for erasure requests."""
 
-    list_display = ("email", "state", "confirmation_email", "consent_at", "confirmed_at", "unsubscribed_at")
+    list_display = ("email", "state", "confirmation_email", "confirmation_link", "consent_at", "confirmed_at",
+                    "unsubscribed_at")
+    readonly_fields = ("confirmation_link",)
     list_filter = ("created_at",)
     search_fields = ("email",)
     actions = ["export_active_csv", "resend_confirmation"]
@@ -58,22 +75,27 @@ class SubscriberAdmin(admin.ModelAdmin):
             return f"NOT SENT: {obj.last_error[:90]}"
         return "queued"
 
+    @admin.display(description="Confirmation link")
+    def confirmation_link(self, obj):
+        """The token on the website's base URL: the same link the confirmation email carries.
+        Plain text, not a link, so a staff click cannot confirm on the subscriber's behalf."""
+        return confirm_url(obj)
+
     def has_resend_permission(self, request):
         return request.user.has_perm("newsletter.change_subscriber")
 
     @admin.action(description="Resend the confirmation email (pending subscribers)", permissions=["resend"])
     def resend_confirmation(self, request, queryset):
-        sent = failed = 0
-        for sub in queryset.filter(confirmed_at__isnull=True, unsubscribed_at__isnull=True):
-            Subscriber.objects.filter(pk=sub.pk).update(confirmation_sent_at=None, last_error="")
-            send_confirmation(sub.pk)
-            if Subscriber.objects.get(pk=sub.pk).confirmation_sent_at:
-                sent += 1
-            else:
-                failed += 1
-        level = messages.ERROR if failed else messages.SUCCESS
-        self.message_user(request, f"Confirmation sent to {sent}; failed for {failed} "
-                                   "(see the 'Confirmation email' column for the reason).", level)
+        """Sends on a background thread so the page does not wait on the mail server. The outcome
+        is recorded on each subscriber and shown in the 'Confirmation email' column."""
+        pks = list(queryset.filter(confirmed_at__isnull=True, unsubscribed_at__isnull=True)
+                   .values_list("pk", flat=True))
+        Subscriber.objects.filter(pk__in=pks).update(confirmation_sent_at=None, last_error="")
+        for pk in pks:
+            run_in_background(send_confirmation, pk)
+        self.message_user(request, f"Sending the confirmation email to {len(pks)} subscriber(s). "
+                                   "Refresh this page to see the result in the 'Confirmation email' column.",
+                          messages.SUCCESS)
 
     @admin.action(description="Export confirmed subscribers (CSV)")
     def export_active_csv(self, request, queryset):
@@ -130,11 +152,9 @@ class CampaignAdmin(RichTextAdminMixin, admin.ModelAdmin):
             self.message_user(request, "Your admin user has no email address set.", messages.ERROR)
             return
         for campaign in queryset:
-            error = send_test(campaign, email)
-            if error:
-                self.message_user(request, f"Test for '{campaign}' failed: {error}", messages.ERROR)
-            else:
-                self.message_user(request, f"Test for '{campaign}' sent to {email}.", messages.SUCCESS)
+            run_in_background(_send_test_and_log, campaign.pk, email)  # the page does not wait on the mail server
+            self.message_user(request, f"Sending a test of '{campaign}' to {email}. If it does not arrive in "
+                                       "a few minutes, the server log has the reason.", messages.SUCCESS)
 
     @admin.action(description="Send selected campaigns to all confirmed subscribers")
     def send_campaigns(self, request, queryset):

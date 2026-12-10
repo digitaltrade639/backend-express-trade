@@ -138,7 +138,7 @@ def check_can_start(campaign):
         return "not marked ready to send"
     if not campaign.subject or not campaign.body:
         return "subject or message is empty"
-    if campaign.product_id and not campaign.product.is_published:
+    if campaign.product_id and not campaign.product.is_active:
         return "its product is not published"
     if not Subscriber.objects.active().exists():
         return "there are no confirmed subscribers"

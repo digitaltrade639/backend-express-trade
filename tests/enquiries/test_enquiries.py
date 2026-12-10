@@ -57,7 +57,7 @@ def test_product_enquiry_validation(post, product, site_setting):
 
 
 def test_unpublished_product_rejected(post, product, site_setting):
-    product.is_published = False
+    product.is_active = False
     product.save()
     assert send(post, PRODUCT_URL, product_payload(product)).status_code == 400
 

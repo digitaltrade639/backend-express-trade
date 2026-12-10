@@ -45,7 +45,7 @@ def test_cannot_start_without_subscribers_or_with_unpublished_product(make_subsc
     assert "no confirmed subscribers" in services.check_can_start(c)
     make_subscriber("a@example.com")
     assert services.check_can_start(c) is None
-    product.is_published = False
+    product.is_active = False
     product.save()
     assert "not published" in services.check_can_start(c)
 
@@ -192,6 +192,15 @@ def test_admin_send_test_goes_only_to_the_admin(admin_client, django_capture_on_
     assert [m.to for m in mail.outbox] == [["admin@example.com"]]
     assert mail.outbox[0].subject.startswith("[TEST]")
     assert Campaign.objects.get().status == "draft" and CampaignDelivery.objects.count() == 0
+
+
+def test_admin_send_test_failure_is_logged(admin_client, django_capture_on_commit_callbacks, monkeypatch, caplog):
+    """The test email goes out on a background thread, after the page has returned, so a
+    failure can only reach the server log."""
+    monkeypatch.setattr("apps.newsletter.admin.send_test", lambda campaign, email: "535 login refused")
+    c = ready_campaign()
+    run_action(admin_client, django_capture_on_commit_callbacks, "campaign", "send_test_to_me", [c.pk])
+    assert "535 login refused" in caplog.text
 
 
 def test_admin_cancel_action(admin_client, django_capture_on_commit_callbacks):

@@ -20,7 +20,7 @@ def tree():
 
 
 def make_product(category, name="P", **kw):
-    kw.setdefault("is_published", True)
+    kw.setdefault("is_active", True)
     if category.parent_id:
         kw["sub_category"], category = category, category.parent
     return Product.objects.create(name=name, category=category, **kw)
@@ -52,9 +52,9 @@ def test_product_cannot_use_category_with_children(tree):
 
 def test_published_at_set_on_publish(tree):
     _, pendant, _ = tree
-    p = make_product(pendant, is_published=False)
+    p = make_product(pendant, is_active=False)
     assert p.published_at is None
-    p.is_published = True
+    p.is_active = True
     p.save()
     assert p.published_at is not None
 
@@ -86,7 +86,7 @@ def test_product_list_hides_unpublished_and_filters(client, tree):
     lighting, pendant, fans = tree
     make_product(pendant, "Ring Light", is_featured=True)
     make_product(fans, "Ceiling Fan")
-    make_product(fans, "Hidden", is_published=False)
+    make_product(fans, "Hidden", is_active=False)
     res = client.get("/api/v1/products/").json()["data"]
     assert res["count"] == 2
     parent = client.get("/api/v1/products/?category=lighting").json()["data"]
@@ -111,7 +111,7 @@ def test_product_detail_and_related(client, tree):
 
 def test_unpublished_detail_404(client, tree):
     _, pendant, _ = tree
-    p = make_product(pendant, is_published=False)
+    p = make_product(pendant, is_active=False)
     assert client.get(f"/api/v1/products/{p.slug}/").status_code == 404
 
 
@@ -135,7 +135,7 @@ def test_seed_and_import(tmp_path):
     call_command("import_products", str(csv_file))
     p = Product.objects.get(name="Ring Light")
     assert (p.category.name, p.sub_category.name, p.brand.name) == ("Lighting", "Pendant", "Philips")
-    assert p.is_published
+    assert p.is_active
     assert p.key_features == ["LED", "Easy install"]
     assert {(s.group, s.key) for s in p.specs.all()} == {("Physical", "Material"), ("", "Wattage")}
 

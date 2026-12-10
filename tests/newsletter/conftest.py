@@ -27,7 +27,7 @@ def post(client, django_capture_on_commit_callbacks):
 def product(db):
     cat = Category.objects.create(name="Lighting")
     return Product.objects.create(
-        name="Ring Light", short_description="Modern pendant", category=cat, is_published=True)
+        name="Ring Light", short_description="Modern pendant", category=cat, is_active=True)
 
 
 @pytest.fixture

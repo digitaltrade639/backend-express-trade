@@ -63,7 +63,7 @@ class Command(BaseCommand):
                         "key_features": [
                             f.strip() for f in (row.get("key_features") or "").split("|") if f.strip()
                         ],
-                        "is_published": (row.get("published") or "").strip().lower() in TRUE,
+                        "is_active": (row.get("published") or "").strip().lower() in TRUE,
                     },
                 )
                 product.specs.all().delete()

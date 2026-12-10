@@ -21,7 +21,7 @@ class HoneypotMixin(serializers.Serializer):
 
 class ProductEnquirySerializer(HoneypotMixin, serializers.ModelSerializer):
     product = serializers.SlugRelatedField(
-        slug_field="slug", queryset=Product.objects.filter(is_published=True)
+        slug_field="slug", queryset=Product.objects.filter(is_active=True)
     )
 
     class Meta:

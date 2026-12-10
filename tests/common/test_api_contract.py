@@ -95,7 +95,7 @@ def world(settings, tmp_path):
     pendant = Category.objects.create(name="Pendant Lights", parent=lighting)
     Brand.objects.create(name="Usha", description="<p>Home appliances</p>")
     product = Product.objects.create(
-        name="Modern Ring LED Pendant Light", category=pendant, is_published=True, is_featured=True,
+        name="Modern Ring LED Pendant Light", category=pendant, is_active=True, is_featured=True,
         short_description="A stylish LED pendant.", description="<p>Overview</p>", key_features=["Elegant ring design"],
         seo_title="Modern Ring", seo_description="Ring pendant")
     ProductImage.objects.create(product=product, image=SimpleUploadedFile("p.png", PNG, content_type="image/png"),
@@ -104,7 +104,7 @@ def world(settings, tmp_path):
     product.variants.create(name="Warm white 36W", sku="MRP-36", attributes={"wattage": "36W"})
     ProductDocument.objects.create(product=product, title="Datasheet", doc_type="datasheet",
                                    file=SimpleUploadedFile("d.pdf", b"%PDF-1.4 x"))
-    Product.objects.create(name="Related Light", category=pendant, is_published=True)
+    Product.objects.create(name="Related Light", category=pendant, is_active=True)
     Banner.objects.create(title="Hero", subtitle="Sub", image_desktop=SimpleUploadedFile("b.png", PNG, content_type="image/png"),
                           image_mobile=SimpleUploadedFile("m.png", PNG, content_type="image/png"), button_label="Go", link_url="/products")
     Page.objects.create(slug="about", title="About", subtitle="Sub", body="<p>Hi</p>", seo_title="t", seo_description="d")

@@ -65,17 +65,17 @@ def test_text_extracted_on_upload(cat, add_doc):
 
 
 def test_search_finds_product_by_pdf_only_term(client, cat, add_doc):
-    p = Product.objects.create(name="Tube Light", category=cat, is_published=True)
+    p = Product.objects.create(name="Tube Light", category=cat, is_active=True)
     add_doc(p, text_pdf(["Overview of this lamp", "Rating: IP65 waterproof"]))
     add_doc(p, text_pdf(["- IP65 certified housing"]), title="Second")
-    Product.objects.create(name="Other", category=cat, is_published=True)
+    Product.objects.create(name="Other", category=cat, is_active=True)
     res = results(client, "ip65")
     assert [r["name"] for r in res] == ["Tube Light"]  # once, despite two matching PDFs
     assert "<mark>IP65</mark>" in res[0]["pdf_match"]["snippet"]
 
 
 def test_only_key_points_are_searchable_not_body_text(client, cat, add_doc):
-    p = Product.objects.create(name="Lamp", category=cat, is_published=True)
+    p = Product.objects.create(name="Lamp", category=cat, is_active=True)
     doc = add_doc(p, text_pdf(["This sentence mentions zebra stripes.", "- Dimmable driver", "Wattage: 12W"]))
     doc.refresh_from_db()
     assert doc.key_points.splitlines() == ["Dimmable driver", "Wattage: 12W"]
@@ -97,7 +97,7 @@ def test_reindex_keeps_edited_key_points_unless_all(cat, add_doc):
 
 
 def test_no_pdf_match_without_search(client, cat, add_doc):
-    p = Product.objects.create(name="A", category=cat, is_published=True)
+    p = Product.objects.create(name="A", category=cat, is_active=True)
     add_doc(p, text_pdf("hello"))
     assert client.get(URL).json()["data"]["results"][0]["pdf_match"] is None
 
@@ -147,7 +147,7 @@ def test_html_has_text_and_is_escaped(cat, add_doc):
 def test_images_inside_pdf_are_saved_and_linked(client, cat, add_doc):
     from django.core.files.storage import default_storage
 
-    p = Product.objects.create(name="A", category=cat, is_published=True)
+    p = Product.objects.create(name="A", category=cat, is_active=True)
     doc = add_doc(p, image_pdf())
     doc.refresh_from_db()
     assert doc.text_status == "done"
@@ -168,7 +168,7 @@ def test_admin_product_page_shows_pdf_html(admin_client, cat, add_doc):
 
 
 def test_pdf_headings_are_key_points_and_searchable(client, cat, add_doc):
-    p = Product.objects.create(name="Lamp", category=cat, is_published=True)
+    p = Product.objects.create(name="Lamp", category=cat, is_active=True)
     doc = add_doc(p, text_pdf([
         ("Smart Panel Light", 24), "A plain sentence about the lamp body.",
         ("Installation Guide", 18), "Another plain sentence here.", "A third sentence for body text.",
@@ -180,7 +180,7 @@ def test_pdf_headings_are_key_points_and_searchable(client, cat, add_doc):
 
 
 def test_document_title_is_searchable(client, cat, add_doc):
-    p = Product.objects.create(name="Lamp", category=cat, is_published=True)
+    p = Product.objects.create(name="Lamp", category=cat, is_active=True)
     add_doc(p, text_pdf(["- Dimmable"]), title="Installation Manual")
     res = results(client, "manual")
     assert [r["name"] for r in res] == ["Lamp"]
@@ -188,7 +188,7 @@ def test_document_title_is_searchable(client, cat, add_doc):
 
 
 def test_contact_details_and_generic_headings_are_not_key_points(client, cat, add_doc):
-    p = Product.objects.create(name="Lamp", category=cat, is_published=True)
+    p = Product.objects.create(name="Lamp", category=cat, is_active=True)
     doc = add_doc(p, text_pdf([
         ("ABOUT US", 20), "- Dimmable driver", "Wattage: 12W",
         "Ph.: +91-22-2432 7070/4, 6735 1400",

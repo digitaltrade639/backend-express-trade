@@ -17,14 +17,14 @@ def category():
 
 def make(category, name, **kw):
     kw = {"is_ambiance": False, "is_featured": False, **kw}  # each test ticks only what it is about
-    return Product.objects.create(name=name, category=category, is_published=True, **kw)
+    return Product.objects.create(name=name, category=category, is_active=True, **kw)
 
 
 # ---- the model ------------------------------------------------------------------------------------------
 
 def test_new_products_are_ambiance_featured_and_published_by_default(category):
     p = Product.objects.create(name="New", category=category)
-    assert p.is_ambiance and p.is_featured and p.is_published
+    assert p.is_ambiance and p.is_featured and p.is_active
     assert p.vertical == "ambiance" and p.published_at is not None
 
 

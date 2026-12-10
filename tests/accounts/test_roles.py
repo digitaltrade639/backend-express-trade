@@ -19,7 +19,7 @@ def login(client, user):
 
 @pytest.fixture
 def product():
-    return Product.objects.create(name="P", category=Category.objects.create(name="C"), is_published=True)
+    return Product.objects.create(name="P", category=Category.objects.create(name="C"), is_active=True)
 
 
 def test_custom_user_defaults_to_least_privilege():

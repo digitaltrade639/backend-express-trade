@@ -158,7 +158,7 @@ class ProductDetailSerializer(ProductListSerializer):
     def get_related_products(self, obj):
         same = {"sub_category": obj.sub_category_id} if obj.sub_category_id else {"category": obj.category_id}
         related = (
-            Product.objects.filter(is_published=True, **same)
+            Product.objects.filter(is_active=True, **same)
             .exclude(pk=obj.pk)
             .select_related("category", "sub_category", "brand")
             .prefetch_related("images")[:6]

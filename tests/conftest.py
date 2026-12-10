@@ -24,7 +24,7 @@ def site_setting(db):
 @pytest.fixture
 def product(db):
     cat = Category.objects.create(name="Lighting")
-    return Product.objects.create(name="Ring Light", category=cat, is_published=True)
+    return Product.objects.create(name="Ring Light", category=cat, is_active=True)
 
 
 @pytest.fixture

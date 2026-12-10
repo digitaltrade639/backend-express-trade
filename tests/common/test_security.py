@@ -18,7 +18,7 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def product():
-    return Product.objects.create(name="P", category=Category.objects.create(name="C"), is_published=True)
+    return Product.objects.create(name="P", category=Category.objects.create(name="C"), is_active=True)
 
 
 # ---- deny by default -------------------------------------------------------------------------

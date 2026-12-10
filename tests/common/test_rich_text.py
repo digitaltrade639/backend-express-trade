@@ -16,9 +16,7 @@ def editors_on(client, url):
 
 
 @pytest.mark.parametrize("url", [
-    "/admin/catalog/product/add/",     # description
     "/admin/content/page/add/",        # body
-    "/admin/catalog/category/add/",    # description
     "/admin/newsletter/campaign/add/", # email body
 ])
 def test_rich_text_editor_on_html_fields(admin_client, url):
@@ -41,7 +39,7 @@ def test_short_description_stays_a_plain_input(admin_client):
 
 def test_editor_is_served_locally_not_from_a_cdn(admin_client):
     assert finders.find("tinymce/tinymce.min.js")
-    page = admin_client.get("/admin/catalog/product/add/").content.decode()
+    page = admin_client.get("/admin/content/page/add/").content.decode()
     scripts = re.findall(r'<script[^>]+src="([^"]+)"', page)
     assert any("tinymce" in s for s in scripts)
     assert not [s for s in scripts if s.startswith(("http://", "https://", "//"))]
@@ -71,16 +69,6 @@ def test_typical_editor_output_survives_sanitising():
     for fragment in ("<h2>", "<strong>", "<em>", "<u>", "<s>", "<ul>", "<ol>", "<blockquote>",
                      "<table>", "<th>", "<td>"):
         assert fragment in out
-
-
-def test_malicious_html_submitted_through_the_admin_is_cleaned(admin_client, settings, tmp_path):
-    settings.MEDIA_ROOT = tmp_path
-    cat = Category.objects.create(name="Lighting")
-    data = product_form(cat.pk, "Evil", description='<p>ok</p><script>steal()</script><img src=x onerror=alert(1)>')
-    data["images-0-image"] = SimpleUploadedFile("pic.png", PNG, content_type="image/png")
-    assert admin_client.post("/admin/catalog/product/add/", data).status_code == 302
-    stored = Product.objects.get(name="Evil").description
-    assert "<p>ok</p>" in stored and "script" not in stored and "onerror" not in stored
 
 
 def test_category_description_is_sanitised():

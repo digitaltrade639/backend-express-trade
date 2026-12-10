@@ -1,8 +1,9 @@
+from django import forms
 from django.contrib import admin
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 
-from apps.common.admin import RichTextAdminMixin
+from apps.common.admin import REMOVABLE_FILES
 
 from .models import (
     Brand,
@@ -10,50 +11,61 @@ from .models import (
     Product,
     ProductDocument,
     ProductImage,
-    ProductSpec,
-    ProductVariant,
 )
 from .pdf_text import index_document
 
 
 @admin.register(Category)
-class CategoryAdmin(RichTextAdminMixin, admin.ModelAdmin):
-    rich_text_fields = ("description",)
+class CategoryAdmin(admin.ModelAdmin):
+    exclude = ("slug", "description", "seo_title", "seo_description")  # slug is built from the name on save
+    formfield_overrides = REMOVABLE_FILES
     list_display = ("name", "parent", "order", "is_active")
     list_filter = ("is_active", "parent")
     search_fields = ("name",)
-    prepopulated_fields = {"slug": ("name",)}
 
 
 @admin.register(Brand)
-class BrandAdmin(RichTextAdminMixin, admin.ModelAdmin):
-    rich_text_fields = ("description",)
+class BrandAdmin(admin.ModelAdmin):
+    fields = ("name", "logo", "image", "is_active")
+    formfield_overrides = REMOVABLE_FILES
     list_display = ("name", "is_active")
     list_filter = ("is_active",)
     search_fields = ("name",)
-    prepopulated_fields = {"slug": ("name",)}
 
 
-class ImageInline(admin.TabularInline):
+class ImageInline(admin.StackedInline):
     model = ProductImage
+    fields = ("image",)
+    formfield_overrides = REMOVABLE_FILES
     extra = 1
+    max_num = 1  # single image: hides the "Add another" button
 
 
-class SpecInline(admin.TabularInline):
-    model = ProductSpec
-    extra = 1
+class CollapsibleTextarea(forms.Textarea):
+    """A textarea tucked behind a Show/Hide toggle (closed until the editor opens it)."""
+
+    def render(self, name, value, attrs=None, renderer=None):
+        return format_html(
+            "<details><summary>Show / Hide</summary>{}</details>",
+            mark_safe(super().render(name, value, attrs, renderer)),  # noqa: S308 - the widget's own escaped output
+        )
 
 
-class VariantInline(admin.TabularInline):
-    model = ProductVariant
-    extra = 0
+class DocumentInlineForm(forms.ModelForm):
+    class Meta:
+        model = ProductDocument
+        fields = ("file", "key_points")
+        widgets = {"key_points": CollapsibleTextarea}
 
 
-class DocumentInline(admin.TabularInline):
+class DocumentInline(admin.StackedInline):
     model = ProductDocument
-    extra = 0
-    fields = ("title", "file", "doc_type", "key_points", "text_status", "html_preview")
-    readonly_fields = ("text_status", "html_preview")
+    form = DocumentInlineForm
+    formfield_overrides = REMOVABLE_FILES
+    extra = 1
+    max_num = 1  # single document: hides the "Add another" button
+    fields = ("file", "key_points", "html_preview")
+    readonly_fields = ("html_preview",)
 
     @admin.display(description="PDF as HTML")
     def html_preview(self, obj):
@@ -68,13 +80,12 @@ class DocumentInline(admin.TabularInline):
 
 
 @admin.register(Product)
-class ProductAdmin(RichTextAdminMixin, admin.ModelAdmin):
-    rich_text_fields = ("description",)
-    list_display = ("name", "brand", "category", "sub_category", "is_ambiance", "is_published", "is_featured", "updated_at")
-    list_filter = ("is_published", "is_featured", "is_ambiance", "brand", "category")
+class ProductAdmin(admin.ModelAdmin):
+    fields = ("name", "brand", "category", "sub_category", "short_description", "is_ambiance", "is_featured", "is_active")
+    list_display = ("name", "brand", "category", "sub_category", "is_ambiance", "is_active", "is_featured", "updated_at")
+    list_filter = ("is_active", "is_featured", "is_ambiance", "brand", "category")
     search_fields = ("name", "short_description")
-    prepopulated_fields = {"slug": ("name",)}
-    inlines = [ImageInline, SpecInline, VariantInline, DocumentInline]
+    inlines = [ImageInline, DocumentInline]
     actions = ["publish", "unpublish", "reindex_pdfs"]
 
     @admin.action(description="Re-read text from PDFs of selected products")
@@ -85,9 +96,9 @@ class ProductAdmin(RichTextAdminMixin, admin.ModelAdmin):
     @admin.action(description="Publish selected products")
     def publish(self, request, queryset):
         for product in queryset:
-            product.is_published = True
+            product.is_active = True
             product.save()
 
     @admin.action(description="Unpublish selected products")
     def unpublish(self, request, queryset):
-        queryset.update(is_published=False)
+        queryset.update(is_active=False)

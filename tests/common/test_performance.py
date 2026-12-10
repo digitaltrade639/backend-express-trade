@@ -16,7 +16,7 @@ def big_catalogue():
     for i in range(60):
         sub = cats[i % len(cats)]
         p = Product.objects.create(name=f"Product {i}", category=sub.parent, sub_category=sub,
-                                   is_published=True, is_featured=i % 7 == 0)
+                                   is_active=True, is_featured=i % 7 == 0)
         for n in range(3):
             p.specs.create(key=f"k{n}", value="v")
             p.variants.create(name=f"v{n}")

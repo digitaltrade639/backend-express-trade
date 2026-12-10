@@ -1,3 +1,5 @@
+import os
+
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
@@ -105,7 +107,7 @@ class Product(TimeStampedModel):
     description = models.TextField(blank=True, help_text="Product overview (HTML allowed).")
     key_features = models.JSONField(default=list, blank=True, help_text="List of short feature strings.")
     is_featured = models.BooleanField(default=True)
-    is_published = models.BooleanField(default=True)
+    is_active = models.BooleanField(default=True)
     published_at = models.DateTimeField(null=True, blank=True, editable=False)
     seo_title = models.CharField(max_length=70, blank=True)
     seo_description = models.CharField(max_length=160, blank=True)
@@ -113,7 +115,7 @@ class Product(TimeStampedModel):
     class Meta:
         ordering = ["-is_featured", "name"]
         indexes = [
-            models.Index(fields=["is_published", "is_ambiance", "category"]),
+            models.Index(fields=["is_active", "is_ambiance", "category"]),
             models.Index(fields=["brand"]),
         ]
 
@@ -141,7 +143,7 @@ class Product(TimeStampedModel):
     def save(self, *args, **kwargs):
         if not self.slug:
             self.slug = _unique_slug(self, self.name)
-        if self.is_published and not self.published_at:
+        if self.is_active and not self.published_at:
             self.published_at = timezone.now()
         self.description = clean_html(self.description)
         super().save(*args, **kwargs)
@@ -233,6 +235,8 @@ class ProductDocument(models.Model):
         return self.title
 
     def save(self, *args, **kwargs):
+        if not self.title and self.file:  # title is not asked for in the admin: use the file name
+            self.title = os.path.splitext(os.path.basename(self.file.name))[0].replace("_", " ")[:150]
         if self.file and not self.file._committed:  # new or replaced upload: text must be re-read
             self.text_status = self.TextStatus.PENDING
             self.extracted_text = self.html_content = ""
