@@ -22,10 +22,10 @@ def make(category, name, **kw):
 
 # ---- the model ------------------------------------------------------------------------------------------
 
-def test_new_products_are_ambiance_featured_and_published_by_default(category):
+def test_new_products_are_active_but_not_ambiance_or_featured_by_default(category):
     p = Product.objects.create(name="New", category=category)
-    assert p.is_ambiance and p.is_featured and p.is_active
-    assert p.vertical == "ambiance" and p.published_at is not None
+    assert not p.is_ambiance and not p.is_featured and p.is_active
+    assert p.vertical == "main" and p.published_at is not None
 
 
 def test_the_derived_vertical_follows_the_flag(category):

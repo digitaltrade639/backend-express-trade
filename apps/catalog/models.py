@@ -103,14 +103,14 @@ class Product(TimeStampedModel):
         Category, null=True, blank=True, on_delete=models.PROTECT, related_name="sub_products",
         limit_choices_to={"parent__isnull": False})
     is_ambiance = models.BooleanField(
-        default=True, help_text="Tick for products of the Ambiance vertical (shown on the Ambiance page)")
+        default=False, help_text="Tick for products of the Ambiance vertical (shown on the Ambiance page)")
     short_description = models.CharField(max_length=300, blank=True)
     youtube_url = models.URLField(
         "YouTube link", max_length=300, blank=True, validators=[validate_youtube_url],
         help_text="Optional product video, e.g. https://www.youtube.com/watch?v=... or https://youtu.be/...")
     description = models.TextField(blank=True, help_text="Product overview (HTML allowed).")
     key_features = models.JSONField(default=list, blank=True, help_text="List of short feature strings.")
-    is_featured = models.BooleanField(default=True)
+    is_featured = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
     published_at = models.DateTimeField(null=True, blank=True, editable=False)
     seo_title = models.CharField(max_length=70, blank=True)

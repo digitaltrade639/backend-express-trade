@@ -94,7 +94,9 @@ def test_product_list_hides_unpublished_and_filters(client, tree):
     sub = client.get("/api/v1/products/?category=pendant").json()["data"]
     assert sub["count"] == 1
     assert client.get("/api/v1/products/?search=fan").json()["data"]["count"] == 1
-    assert client.get("/api/v1/products/?vertical=main").json()["data"]["count"] == 0
+    # new products are not Ambiance unless ticked, so both active ones are on the main site
+    assert client.get("/api/v1/products/?vertical=main").json()["data"]["count"] == 2
+    assert client.get("/api/v1/products/?vertical=ambiance").json()["data"]["count"] == 0
 
 
 def test_product_detail_and_related(client, tree):
