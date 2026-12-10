@@ -200,6 +200,20 @@ def test_admin_shows_the_confirmation_link_on_the_website_url(admin_client, make
     assert link in admin_client.get(f"/admin/newsletter/subscriber/{sub.pk}/change/").content.decode()
 
 
+def test_admin_shows_the_website_unsubscribe_link(admin_client, make_subscriber, settings):
+    from apps.newsletter.services import unsubscribe_page_url
+
+    settings.FRONTEND_URL = "https://www.example.com"
+    sub = make_subscriber("fan@example.com")
+    gone = make_subscriber("gone@example.com", "unsubscribed")
+    link = f"https://www.example.com/newsletter/unsubscribe/{sub.token}"
+    assert unsubscribe_page_url(sub) == link  # the very link the newsletter emails carry
+    listing = admin_client.get("/admin/newsletter/subscriber/").content.decode()
+    assert link in listing
+    assert f"/newsletter/unsubscribe/{gone.token}" not in listing  # already unsubscribed: shown as "-"
+    assert link in admin_client.get(f"/admin/newsletter/subscriber/{sub.pk}/change/").content.decode()
+
+
 def test_viewers_cannot_use_the_resend_action(client, post, make_subscriber):
     from django.contrib.auth import get_user_model
 

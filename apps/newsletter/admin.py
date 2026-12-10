@@ -18,6 +18,7 @@ from .services import (
     send_confirmation,
     send_test,
     start_campaign,
+    unsubscribe_page_url,
 )
 
 logger = logging.getLogger(__name__)
@@ -45,9 +46,9 @@ class SubscriberAdmin(admin.ModelAdmin):
     """Subscribers can only join through the double opt-in flow (or the import command), so
     staff cannot add them here. Deleting is allowed for erasure requests."""
 
-    list_display = ("email", "state", "confirmation_email", "confirmation_link", "consent_at", "confirmed_at",
-                    "unsubscribed_at")
-    readonly_fields = ("confirmation_link",)
+    list_display = ("email", "state", "confirmation_email", "confirmation_link", "unsubscribe_link", "consent_at",
+                    "confirmed_at", "unsubscribed_at")
+    readonly_fields = ("confirmation_link", "unsubscribe_link")
     list_filter = ("created_at",)
     search_fields = ("email",)
     actions = ["export_active_csv", "resend_confirmation"]
@@ -80,6 +81,14 @@ class SubscriberAdmin(admin.ModelAdmin):
         """The token on the website's base URL: the same link the confirmation email carries.
         Plain text, not a link, so a staff click cannot confirm on the subscriber's behalf."""
         return confirm_url(obj)
+
+    @admin.display(description="Unsubscribe link")
+    def unsubscribe_link(self, obj):
+        """The website's unsubscribe page for this subscriber (newsletter/unsubscribe/<token>): the
+        same link every newsletter email carries. Plain text, so a staff click cannot unsubscribe them."""
+        if obj.unsubscribed_at:
+            return "-"  # already unsubscribed
+        return unsubscribe_page_url(obj)
 
     def has_resend_permission(self, request):
         return request.user.has_perm("newsletter.change_subscriber")
