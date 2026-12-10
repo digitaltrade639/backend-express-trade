@@ -13,6 +13,11 @@ handler404 = "apps.common.error_views.not_found"
 handler500 = "apps.common.error_views.server_error"
 
 
+admin.site.site_header = "Express Tradecom"
+admin.site.site_title = "Express Tradecom admin"
+admin.site.index_title = "Dashboard"
+
+
 def health(_request):
     return JsonResponse({"status": "ok"})
 

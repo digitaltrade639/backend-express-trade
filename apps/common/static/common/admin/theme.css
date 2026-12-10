@@ -1,0 +1,396 @@
+/*
+ * Admin theme matching the public website (express-trade-digital.vercel.app).
+ * Loaded by templates/admin/base_site.html after Django's own CSS.
+ *
+ * Website palette: brand red #e10613 (hover #d20b16, tint #fff0f1), charcoal #252525 / #2e2e2e,
+ * white page, warm light grey surfaces. Body font Inter (used when installed, else the system font:
+ * the admin loads nothing from outside this server).
+ */
+
+:root {
+    --et-red: #e10613;
+    --et-red-dark: #d20b16;
+    --et-red-deep: #a3040d;
+    --et-red-tint: #fff0f1;
+    --et-dark: #252525;
+    --et-ink: #2e2e2e;
+    --et-muted: #6b6b6b;
+    --et-surface: #f7f5f2;   /* warm light grey, like the website's cards */
+    --et-line: #ebe8e4;
+    --et-radius: 12px;
+    --et-radius-sm: 8px;
+    --et-shadow: 0 1px 2px rgba(37, 37, 37, .04), 0 4px 16px rgba(37, 37, 37, .05);
+
+    /* Django admin variables */
+    --primary: var(--et-red);
+    --secondary: var(--et-dark);
+    --accent: var(--et-red);
+    --primary-fg: #fff;
+
+    --body-fg: var(--et-ink);
+    --body-bg: #fff;
+    --body-quiet-color: var(--et-muted);
+    --body-medium-color: #4a4a4a;
+    --body-loud-color: #1a1a1a;
+
+    --header-color: var(--et-ink);
+    --header-branding-color: var(--et-red);
+    --header-bg: #fff;
+    --header-link-color: var(--et-ink);
+
+    --breadcrumbs-fg: var(--et-muted);
+    --breadcrumbs-link-fg: var(--et-ink);
+    --breadcrumbs-bg: var(--et-surface);
+
+    --link-fg: var(--et-red-dark);
+    --link-hover-color: var(--et-red-deep);
+    --link-selected-fg: var(--et-red);
+
+    --hairline-color: var(--et-line);
+    --border-color: #d9d5d0;
+
+    --error-fg: #c0101a;
+    --message-success-bg: #eaf6ec;
+    --message-warning-bg: #fff6df;
+    --message-error-bg: var(--et-red-tint);
+
+    --darkened-bg: var(--et-surface);
+    --selected-bg: #f1ede8;
+    --selected-row: var(--et-red-tint);
+
+    --button-fg: #fff;
+    --button-bg: var(--et-dark);
+    --button-hover-bg: #000;
+    --default-button-bg: var(--et-red);
+    --default-button-hover-bg: var(--et-red-dark);
+    --close-button-bg: #8a8580;
+    --close-button-hover-bg: var(--et-dark);
+    --delete-button-bg: #b00d16;
+    --delete-button-hover-bg: #8c0911;
+
+    --object-tools-fg: #fff;
+    --object-tools-bg: var(--et-red);
+    --object-tools-hover-bg: var(--et-red-dark);
+
+    --font-family-primary: Inter, "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif,
+        "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+
+    color-scheme: light;
+}
+
+body {
+    -webkit-font-smoothing: antialiased;
+    letter-spacing: -0.005em;
+}
+
+/* The theme switcher has nothing to switch to (dark mode is turned off). */
+.theme-toggle { display: none !important; }
+
+/* ---- Header: white bar with the logo, like the website's navigation -------------------- */
+
+#header {
+    background: #fff;
+    color: var(--et-ink);
+    border-bottom: 1px solid var(--et-line);
+    padding: 12px 32px;
+    min-height: 48px;
+}
+
+#site-name { margin: 0; }
+#site-name a.brand { display: inline-flex; align-items: center; gap: 12px; text-decoration: none; }
+#site-name .brand-logo { height: 40px; width: auto; display: block; }
+#site-name .brand-tag {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--et-red);
+    background: var(--et-red-tint);
+    border-radius: 999px;
+    padding: 4px 10px;
+}
+
+#user-tools {
+    font-size: 0.8125rem;
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--et-muted);
+}
+#user-tools strong { color: var(--et-ink); font-weight: 600; }
+#user-tools a, #logout-form button {
+    font: inherit;
+    color: var(--et-ink);
+    border-bottom: none;
+    text-decoration: none;
+    font-weight: 500;
+    text-transform: none;
+}
+#user-tools a:focus, #user-tools a:hover,
+#logout-form button:active, #logout-form button:hover {
+    color: var(--et-red);
+    text-decoration: none;
+}
+
+/* ---- Breadcrumbs ------------------------------------------------------------------------ */
+
+div.breadcrumbs {
+    background: var(--et-surface);
+    border-bottom: 1px solid var(--et-line);
+    padding: 10px 32px;
+    font-size: 0.8125rem;
+}
+div.breadcrumbs a { color: var(--et-ink); }
+div.breadcrumbs a:hover, div.breadcrumbs a:focus { color: var(--et-red); }
+
+/* ---- Page titles: big and bold like the website's section headings ---------------------- */
+
+#content { padding: 24px 32px; }
+#content h1 {
+    font-size: 1.75rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--et-dark);
+    margin-bottom: 20px;
+}
+#content h2.subhead, #content-main > h2 { color: var(--et-muted); font-weight: 500; }
+
+/* ---- Cards: modules, fieldsets, inline groups -------------------------------------------- */
+
+.module {
+    background: #fff;
+    border: 1px solid var(--et-line);
+    border-radius: var(--et-radius);
+    box-shadow: var(--et-shadow);
+    overflow: hidden;
+}
+#content-related .module, #nav-sidebar .module { box-shadow: none; }
+
+/*
+ * SECTION HEADINGS: one style on every screen. Dashboard sections, sidebar, list filter,
+ * form sections, inline groups and "Recent actions" all share this rule, so change the
+ * look here (or in --et-heading-*) and nowhere else.
+ */
+:root {
+    --et-heading-bg: var(--et-dark);           /* black, the website's #252525 */
+    --et-heading-fg: #fff;
+    --et-heading-open-bg: var(--et-heading-bg); /* the sidebar section you are in: same black */
+}
+.module h2, .module caption, .inline-group h2,
+fieldset .inline-heading, fieldset .fieldset-heading,
+#changelist-filter h2, #content-related .module h2, #nav-sidebar .module caption {
+    background: var(--et-heading-bg);
+    color: var(--et-heading-fg);
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    padding: 12px 16px;
+    margin: 0;
+    border: none;
+}
+.module caption a.section:link, .module caption a.section:visited,
+.module h2 a.section:link, .module h2 a.section:visited,
+#nav-sidebar .current-app .section:link, #nav-sidebar .current-app .section:visited {
+    color: var(--et-heading-fg);
+    font-weight: 700;
+}
+.module caption a.section:hover, .module h2 a.section:hover { color: var(--et-heading-fg); text-decoration: underline; }
+#nav-sidebar .current-app caption { background: var(--et-heading-open-bg); }
+
+fieldset.module { margin-bottom: 24px; }
+.inline-group { border: none; margin-bottom: 24px; }
+.inline-group .module { margin-bottom: 0; }
+.inline-related h3 {
+    background: var(--et-surface);
+    color: var(--et-ink);
+    border-top: none;
+    border-bottom: 1px solid var(--et-line);
+    padding: 10px 16px;
+    font-size: 0.8125rem;
+}
+.inline-related fieldset.module { border: none; border-radius: 0; box-shadow: none; margin: 0; }
+
+.form-row { padding: 14px 16px; border-bottom: 1px solid var(--et-line); }
+.form-row:last-child { border-bottom: none; }
+.aligned label { color: var(--et-ink); font-weight: 500; }
+.aligned label.required, label.required { font-weight: 700; color: var(--et-dark); }
+.help, p.help, form p.help, div.help { color: var(--et-muted); }
+
+/* ---- Inputs ---------------------------------------------------------------------------- */
+
+input[type=text], input[type=password], input[type=email], input[type=url], input[type=number],
+input[type=tel], input[type=search], textarea, select, .vTextField {
+    border: 1px solid var(--border-color);
+    border-radius: var(--et-radius-sm);
+    padding: 8px 10px;
+    background: #fff;
+    color: var(--et-ink);
+    transition: border-color .15s, box-shadow .15s;
+}
+select { padding: 7px 8px; height: auto; }
+input:focus, textarea:focus, select:focus {
+    border-color: var(--et-red);
+    box-shadow: 0 0 0 3px rgba(225, 6, 19, .12);
+    outline: none;
+}
+input[type=checkbox] { accent-color: var(--et-red); }
+input[type=file] { font-size: 0.8125rem; }
+
+/* ---- Buttons: red primary like "Get in Touch", charcoal secondary ------------------------ */
+
+.button, input[type=submit], input[type=button], .submit-row input, a.button {
+    border-radius: var(--et-radius-sm);
+    font-weight: 600;
+    padding: 10px 18px;
+    transition: background-color .15s;
+}
+.button.default, input[type=submit].default, .submit-row input.default { font-weight: 700; }
+.button.file-remove { padding: 6px 12px; font-size: 0.75rem; }
+
+.submit-row {
+    background: var(--et-surface);
+    border: 1px solid var(--et-line);
+    border-radius: var(--et-radius);
+    padding: 14px 16px;
+}
+.submit-row a.deletelink {
+    border-radius: var(--et-radius-sm);
+    padding: 10px 16px;
+    height: auto;
+    line-height: inherit;
+}
+
+/* "Add product +" and the other buttons above lists and forms */
+.object-tools a:link, .object-tools a:visited {
+    border-radius: var(--et-radius-sm);
+    padding: 8px 16px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: .06em;
+}
+.object-tools a.addlink, .object-tools a.viewsitelink { padding-right: 34px; background-position: right 12px center; }
+
+/* ---- Lists ----------------------------------------------------------------------------- */
+
+thead th, tfoot td {
+    background: var(--et-surface);
+    color: var(--et-muted);
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    border-bottom: 1px solid var(--et-line);
+}
+thead th a:link, thead th a:visited { color: var(--et-muted); }
+td, th { border-bottom-color: var(--et-line); }
+#result_list tbody tr:hover td, #result_list tbody tr:hover th { background: #fcfbfa; }
+#result_list tbody tr.selected td, #result_list tbody tr.selected th { background: var(--et-red-tint); }
+
+#changelist .actions {
+    background: var(--et-surface);
+    border-bottom: 1px solid var(--et-line);
+    padding: 10px 12px;
+}
+#changelist #toolbar {
+    background: var(--et-surface);
+    border-bottom: 1px solid var(--et-line);
+    padding: 12px;
+}
+#changelist #toolbar form input[type="text"] { border-radius: var(--et-radius-sm); }
+
+#changelist-filter {
+    border: 1px solid var(--et-line);
+    border-radius: var(--et-radius);
+    overflow: hidden;
+}
+#changelist-filter h3 { color: var(--et-ink); font-weight: 700; }
+#changelist-filter li.selected a { color: var(--et-red); }
+#changelist-filter li.selected { border-left-color: var(--et-red); }
+#changelist-filter a:focus, #changelist-filter a:hover { color: var(--et-red); }
+
+.paginator { border-top: 1px solid var(--et-line); }
+.paginator .this-page { color: var(--et-red); font-weight: 700; }
+
+/* ---- Sidebar navigation --------------------------------------------------------------- */
+
+#nav-sidebar { border-right: 1px solid var(--et-line); background: #fff; }
+#nav-sidebar .module { border-radius: 0; border-left: 0; border-right: 0; }
+#nav-sidebar .module th a, #nav-sidebar .module td a { color: var(--et-ink); }
+#nav-sidebar .module th a:hover, #nav-sidebar .module td a:hover { color: var(--et-red); }
+#nav-sidebar .current-model { background: var(--et-red-tint); box-shadow: inset 3px 0 0 var(--et-red); }
+#nav-sidebar .current-model a { color: var(--et-red-dark) !important; font-weight: 600; }
+#nav-sidebar .addlink { color: var(--et-red-dark); }
+#nav-filter {
+    border: 1px solid var(--border-color);
+    border-radius: var(--et-radius-sm);
+    padding: 8px 10px;
+    margin-bottom: 8px;
+}
+.toggle-nav-sidebar { background: #fff; border-right: 1px solid var(--et-line); color: var(--et-red); }
+.toggle-nav-sidebar:hover, .toggle-nav-sidebar:focus { background: var(--et-surface); }
+
+/* ---- Dashboard ------------------------------------------------------------------------- */
+
+#content-related { background: none; }
+#content-related .module {
+    background: #fff;
+    border: 1px solid var(--et-line);
+    border-radius: var(--et-radius);
+    box-shadow: var(--et-shadow);
+}
+#content-related .module h3:first-of-type { margin-top: 14px; }
+
+.dashboard .module table th { font-weight: 500; }
+/* Item names under each dashboard heading (Users, Brands, Products...) are black, red on hover. */
+.dashboard .module table th a:link, .dashboard .module table th a:visited { color: var(--et-dark); }
+.dashboard .module table th a:hover, .dashboard .module table th a:focus { color: var(--et-red); }
+.dashboard .module table td a { color: var(--et-red-dark); }
+.dashboard #content { max-width: none; }
+#recent-actions-module h3 { color: var(--et-muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: .1em; }
+
+/* ---- Messages -------------------------------------------------------------------------- */
+
+ul.messagelist li {
+    border-radius: var(--et-radius-sm);
+    margin: 0 0 10px;
+    padding: 12px 16px 12px 44px;
+    background-position: 16px 14px;
+    font-weight: 500;
+    color: var(--et-ink);
+}
+ul.messagelist { padding: 0 32px; margin-top: 16px; }
+.errornote {
+    border: 1px solid #f5c2c6;
+    border-radius: var(--et-radius-sm);
+    background-color: var(--et-red-tint);
+    color: var(--error-fg);
+}
+.errorlist li { border-radius: var(--et-radius-sm); }
+
+/* ---- Login page: centred card with the logo ------------------------------------------- */
+
+body.login { background: var(--et-surface); }
+.login #container {
+    border: 1px solid var(--et-line);
+    border-radius: 16px;
+    box-shadow: 0 8px 40px rgba(37, 37, 37, .08);
+    overflow: hidden;
+    margin-top: 80px;
+}
+.login #header { justify-content: center; padding: 24px 32px; }
+.login #site-name .brand-logo { height: 46px; }
+.login #content { padding: 24px 32px 32px; }
+.login .form-row { border-bottom: none; padding: 8px 0; }
+.login .submit-row { background: none; border: none; padding: 16px 0 0; }
+.login .submit-row input { width: 100%; padding: 12px; background: var(--et-red); }
+.login .submit-row input:hover, .login .submit-row input:focus { background: var(--et-red-dark); }
+
+/* ---- Footer and small screens --------------------------------------------------------- */
+
+#footer { padding: 0; }
+
+@media (max-width: 767px) {
+    #header { padding: 10px 16px; flex-direction: column; gap: 8px; align-items: flex-start; }
+    #site-name .brand-logo { height: 32px; }
+    #content { padding: 16px; }
+    div.breadcrumbs { padding: 10px 16px; }
+}
