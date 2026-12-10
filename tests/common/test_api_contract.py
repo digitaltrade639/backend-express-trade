@@ -158,7 +158,9 @@ def test_enquiry_and_meeting_form_responses_match_their_documentation(client, wo
     check("POST", "/api/v1/enquiries/contact/", "201", "saved", post_json(client, "/api/v1/enquiries/contact/", {**BASE, "message": "Hi"}))
     check("POST", "/api/v1/enquiries/contact/", "400", "validation_errors", post_json(client, "/api/v1/enquiries/contact/", {"name": ""}))
     instant, scheduled = "/api/v1/meetings/instant/", "/api/v1/meetings/scheduled/"
-    check("POST", instant, "201", "live_meeting", post_json(client, instant, BASE))
+    # another visitor: the product enquiry above already opened a live meeting for BASE
+    other = {"name": "Ravi Kumar", "email": "ravi@example.com", "phone": "+91 91234 56789"}
+    check("POST", instant, "201", "live_meeting", post_json(client, instant, other))
     check("POST", instant, "400", "validation_errors", post_json(client, instant, {"name": ""}))
     check("POST", scheduled, "201", "saved", post_json(client, scheduled, {**BASE, "preferred_at": later}))
     check("POST", scheduled, "400", "validation_errors", post_json(client, scheduled, BASE))

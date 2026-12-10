@@ -8,7 +8,9 @@ from rest_framework import serializers
 from apps.catalog.models import Product
 
 from .models import ContactEnquiry, MeetingRequest, ProductEnquiry
-from .services import create_meeting
+from .services import (
+    create_meeting,  # , log_blocked_meeting, meeting_block_reason (spam rules, off for now)
+)
 
 
 class HoneypotMixin(serializers.Serializer):
@@ -39,12 +41,22 @@ class ProductEnquirySerializer(HoneypotMixin, serializers.ModelSerializer):
         product = validated_data["product"]
         validated_data["product_name"] = product.name
         with transaction.atomic():  # the enquiry and its meeting are saved together or not at all
-            if validated_data.get("preferred_contact") == ProductEnquiry.Contact.GOOGLE_MEET:
-                callback_at = validated_data.get("callback_at")
+            callback_at = validated_data.get("callback_at")
+            meeting_type = MeetingRequest.Type.SCHEDULED if callback_at else MeetingRequest.Type.INSTANT
+            wants_meet = validated_data.get("preferred_contact") == ProductEnquiry.Contact.GOOGLE_MEET
+            # Meeting spam rules, SWITCHED OFF FOR NOW (see MeetingRequestView in views.py):
+            # if wants_meet:
+            #     # Same per-contact rules as the meeting forms. The enquiry itself is a real lead and
+            #     # is always saved; only a repeat Google Meet request is not created (no new alert).
+            #     reason = meeting_block_reason(validated_data["email"], validated_data["phone"], meeting_type)
+            #     if reason:
+            #         log_blocked_meeting(reason, self.context.get("request"), meeting_type)
+            #         wants_meet = False
+            if wants_meet:
                 # No time chosen -> the visitor wants to talk now: a live (watched) instant meeting.
                 # A time chosen -> a scheduled meeting the team confirms later (not live).
                 validated_data["meeting"] = create_meeting(
-                    meeting_type=MeetingRequest.Type.SCHEDULED if callback_at else MeetingRequest.Type.INSTANT,
+                    meeting_type=meeting_type,
                     name=validated_data["name"], email=validated_data["email"], phone=validated_data["phone"],
                     visitor_type=validated_data.get("visitor_type", ""),
                     message=f"Product enquiry: {product.name}\n{validated_data.get('message', '')}",

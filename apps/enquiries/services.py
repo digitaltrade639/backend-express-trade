@@ -5,6 +5,8 @@ No Google API is involved. A staff member creates the Meet link in their own Goo
 pastes it in (admin form or the Meeting desk); both paths go through `set_meet_link` /
 `apply_link_change` so there is one set of rules.
 """
+import logging
+import re
 import secrets
 from datetime import timedelta
 
@@ -17,6 +19,8 @@ from apps.common.background import run_in_background
 
 from .delivery import deliver_meet_link
 from .models import MeetingRequest, validate_meet_link
+
+logger = logging.getLogger(__name__)
 
 
 class ClaimConflict(Exception):
@@ -54,6 +58,59 @@ STATE_MESSAGES = {
 def new_public_token():
     """256-bit unguessable id (43 URL-safe characters) that lets the visitor's page poll one meeting."""
     return secrets.token_urlsafe(32)
+
+
+# ---- repeat requests and spam ------------------------------------------------------------------
+# A visitor (or a bot reusing one email or phone) must not be able to fill the team's queue and
+# inbox. Rate limits per IP are in the views; these rules are per contact, so they still hold when
+# a bot changes IP address.
+
+OPEN_STATUSES = (MeetingRequest.MeetingStatus.NEW, MeetingRequest.MeetingStatus.LINK_SHARED)
+DUPLICATE_MESSAGE = ("You already have a meeting request with us. Our team will contact you shortly "
+                     "at the email or phone number you gave.")
+LIMIT_MESSAGE = ("You have sent several meeting requests today. Please wait for our team to contact "
+                 "you, or try again tomorrow.")
+
+
+def _phone_key(phone):
+    """Last 10 digits: '+91 98765 43210', '09876543210' and '9876543210' are the same number."""
+    digits = re.sub(r"\D", "", phone or "")
+    return digits[-10:] if len(digits) >= 7 else ""
+
+
+def _same_contact(meetings, email, phone):
+    """The meetings (dicts with email/phone) that share the email address or the phone number."""
+    email = (email or "").strip().lower()
+    phone = _phone_key(phone)
+    return [m for m in meetings
+            if (email and m["email"].strip().lower() == email) or (phone and _phone_key(m["phone"]) == phone)]
+
+
+def meeting_block_reason(email, phone, meeting_type, now=None):
+    """Why a new meeting request from this contact must not be created, or None if it may be.
+
+    "duplicate": the contact already has an open request of the same kind from the last
+                 MEETING_DUPLICATE_HOURS (the team is on it; another one would only alert them again).
+    "limit":     the contact sent MEETING_MAX_PER_CONTACT_PER_DAY requests in the last 24 hours.
+    The checks look at one day of requests only, matched by email or by phone number.
+    """
+    now = now or timezone.now()
+    recent = list(MeetingRequest.objects.filter(created_at__gte=now - timedelta(hours=24))
+                  .values("email", "phone", "meeting_type", "status", "created_at"))
+    mine = _same_contact(recent, email, phone)
+    since = now - timedelta(hours=settings.MEETING_DUPLICATE_HOURS)
+    if any(m["meeting_type"] == meeting_type and m["status"] in OPEN_STATUSES and m["created_at"] >= since
+           for m in mine):
+        return "duplicate"
+    if len(mine) >= settings.MEETING_MAX_PER_CONTACT_PER_DAY:
+        return "limit"
+    return None
+
+
+def log_blocked_meeting(reason, request, meeting_type):
+    """A line in the log per refused request: a burst of these is a bot or a very impatient visitor."""
+    ip = request.META.get("REMOTE_ADDR", "") if request is not None else ""
+    logger.warning("Meeting request refused (%s, %s) from %s", reason, meeting_type, ip)
 
 
 # ---- creating meetings -------------------------------------------------------------------------

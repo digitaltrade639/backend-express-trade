@@ -3,6 +3,8 @@ import re
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import status
 from rest_framework.exceptions import NotFound
+
+# from rest_framework.exceptions import Throttled  # meeting spam rules, switched off for now (see MeetingRequestView)
 from rest_framework.generics import CreateAPIView
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
@@ -24,11 +26,22 @@ from .serializers import (
     MeetingStatusSerializer,
     ProductEnquirySerializer,
 )
-from .services import STATE_MESSAGES, fake_meeting_payload, live_status, meeting_payload
+from .services import (  # DUPLICATE_MESSAGE, LIMIT_MESSAGE, log_blocked_meeting, meeting_block_reason: spam rules, off
+    STATE_MESSAGES,
+    fake_meeting_payload,
+    live_status,
+    meeting_payload,
+)
 
 TOKEN_SHAPE = re.compile(r"^[A-Za-z0-9_-]{43}$")  # secrets.token_urlsafe(32)
 
 THANKS = "Thank you. Your enquiry has been received and our team will get back to you."
+
+
+class BurstRateThrottle(ScopedRateThrottle):
+    """A second, short-window limit next to the view's main one (scope from `throttle_burst_scope`)."""
+
+    scope_attr = "throttle_burst_scope"
 
 
 class PublicFormView(PublicAPIMixin, CreateAPIView):
@@ -46,6 +59,9 @@ class PublicFormView(PublicAPIMixin, CreateAPIView):
         """Bots get the same shape as a real submission, but nothing is saved."""
         return api_response(self.success_message, status=status.HTTP_201_CREATED)
 
+    def check_allowed(self, validated_data):
+        """Last check before saving; raise an API error to refuse the submission."""
+
     @form_response(201)
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -53,6 +69,7 @@ class PublicFormView(PublicAPIMixin, CreateAPIView):
         if serializer.validated_data.get("website"):  # honeypot tripped: fake success
             log_honeypot(request)
             return self.honeypot_response(serializer.validated_data)
+        self.check_allowed(serializer.validated_data)
         obj = serializer.save()
         run_in_background(deliver, type(obj), obj.pk)
         return self.build_response(obj)
@@ -89,6 +106,23 @@ class ContactEnquiryView(PublicFormView):
 class MeetingRequestView(PublicFormView):
     serializer_class = MeetingRequestSerializer
     meeting_type = None
+
+    # ---- Meeting spam rules: SWITCHED OFF FOR NOW --------------------------------------------
+    # Uncomment the lines below (and the imports at the top, and the block in
+    # ProductEnquirySerializer.create) to turn them back on. While off, meeting requests use the
+    # same per-IP "forms" limit and honeypot as every other public form.
+    #   - per IP: a burst limit (THROTTLE_MEETINGS_BURST, 2/min) and an hourly one (THROTTLE_MEETINGS, 6/hour)
+    #   - per visitor (email or phone): no second open request of the same kind within
+    #     MEETING_DUPLICATE_HOURS (24), at most MEETING_MAX_PER_CONTACT_PER_DAY (5) a day
+    # throttle_scope = "meetings"
+    # throttle_burst_scope = "meetings_burst"
+    # throttle_classes = [ScopedRateThrottle, BurstRateThrottle]
+    #
+    # def check_allowed(self, data):
+    #     reason = meeting_block_reason(data["email"], data["phone"], self.meeting_type)
+    #     if reason:
+    #         log_blocked_meeting(reason, self.request, self.meeting_type)
+    #         raise Throttled(detail=DUPLICATE_MESSAGE if reason == "duplicate" else LIMIT_MESSAGE)
 
     def get_serializer_context(self):
         return {**super().get_serializer_context(), "meeting_type": self.meeting_type}

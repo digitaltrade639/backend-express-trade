@@ -101,7 +101,8 @@ def test_live_forms_put_the_meeting_inside_data(client, world):
     body = assert_success(post_json(client, "/api/v1/meetings/instant/", BASE), 201)
     assert set(body["data"]) == {"meeting"}
     assert set(body["data"]["meeting"]) == {"token", "state", "poll_url", "poll_after_seconds", "wait_seconds"}
-    meet = post_json(client, "/api/v1/enquiries/product/", {**BASE, "product": world.slug, "preferred_contact": "google_meet"})
+    other = {**BASE, "email": "ravi@example.com", "phone": "+91 91234 56789"}  # BASE already has an open meeting
+    meet = post_json(client, "/api/v1/enquiries/product/", {**other, "product": world.slug, "preferred_contact": "google_meet"})
     assert set(assert_success(meet, 201)["data"]) == {"meeting"}
 
 

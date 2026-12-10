@@ -50,7 +50,8 @@ def test_instant_request_returns_a_token_and_poll_url(post, site_setting):
 
 
 def test_each_request_gets_its_own_unguessable_token(post, site_setting):
-    tokens = {send(post, INSTANT, visitor()).json()["data"]["meeting"]["token"] for _ in range(5)}
+    tokens = {send(post, INSTANT, visitor(email=f"v{i}@example.com", phone=f"9876500{i:03d}")).json()["data"]["meeting"]["token"]
+              for i in range(5)}  # five different visitors (one visitor cannot open five requests)
     assert len(tokens) == 5
 
 

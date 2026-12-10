@@ -120,6 +120,10 @@ REST_FRAMEWORK = {
         "careers": env("THROTTLE_CAREERS", default="3/hour"),
         # A visitor waiting for a live Meet link polls every ~3 s (20/min per open tab).
         "meeting_status": env("THROTTLE_MEETING_STATUS", default="120/min"),
+        # Meeting requests alert staff straight away, so each IP gets its own tighter limits:
+        # a short burst limit (double clicks are fine, scripts are not) and an hourly one.
+        "meetings_burst": env("THROTTLE_MEETINGS_BURST", default="2/min"),
+        "meetings": env("THROTTLE_MEETINGS", default="6/hour"),
     },
     # Behind nginx every request comes from the proxy; set NUM_PROXIES=1 in production
     # so throttling uses the real client IP from X-Forwarded-For.
@@ -153,6 +157,11 @@ MEETING_NOTIFY_POLL_SECONDS = env.int("MEETING_NOTIFY_POLL_SECONDS", default=10)
 # A staff member's claim on a LIVE request lapses if no link was provided within this time, so the
 # request is offered to everyone again. (Claims on scheduled requests never lapse.)
 MEETING_CLAIM_SECONDS = env.int("MEETING_CLAIM_SECONDS", default=120)
+# Repeat requests from one visitor (matched by email or phone, whatever their IP):
+# - an open request of the same kind from the last N hours is not duplicated;
+# - at most this many requests per contact in 24 hours.
+MEETING_DUPLICATE_HOURS = env.int("MEETING_DUPLICATE_HOURS", default=24)
+MEETING_MAX_PER_CONTACT_PER_DAY = env.int("MEETING_MAX_PER_CONTACT_PER_DAY", default=5)
 
 ENABLE_API_DOCS = env.bool("ENABLE_API_DOCS", default=False)  # Swagger UI; off in production
 
