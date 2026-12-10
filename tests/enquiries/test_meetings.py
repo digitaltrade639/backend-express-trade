@@ -32,10 +32,10 @@ def make_meeting(**kw):
     return MeetingRequest.objects.create(**{**defaults, **kw})
 
 
-def admin_save(admin_client, capture, meeting, **fields):
-    data = {"status": meeting.status, "notes": meeting.notes, "meet_link": meeting.meet_link, **fields}
+def paste_link(admin_client, capture, meeting, link):
+    """Staff paste a link on the Meeting desk (the only place links are entered)."""
     with capture(execute=True):
-        return admin_client.post(f"/admin/enquiries/meetingrequest/{meeting.pk}/change/", data)
+        return admin_client.post(f"/admin/enquiries/meetingrequest/desk/{meeting.pk}/link/", {"link": link})
 
 
 # ---- public API -------------------------------------------------------------------------
@@ -97,8 +97,8 @@ def test_honeypot(post, site_setting):
 def test_pasting_link_emails_visitor_and_marks_shared(admin_client, django_capture_on_commit_callbacks,
                                                       site_setting):
     m = make_meeting(preferred_at=timezone.now() + timedelta(days=1), meeting_type="scheduled")
-    res = admin_save(admin_client, django_capture_on_commit_callbacks, m, meet_link=LINK)
-    assert res.status_code == 302
+    res = paste_link(admin_client, django_capture_on_commit_callbacks, m, LINK)
+    assert res.status_code == 200
     m.refresh_from_db()
     assert m.status == "link_shared" and m.link_sent_at and m.link_error == ""
     assert len(mail.outbox) == 1
@@ -117,8 +117,8 @@ def test_pasting_link_emails_visitor_and_marks_shared(admin_client, django_captu
 ])
 def test_non_meet_links_rejected(admin_client, django_capture_on_commit_callbacks, site_setting, bad):
     m = make_meeting()
-    res = admin_save(admin_client, django_capture_on_commit_callbacks, m, meet_link=bad)
-    assert res.status_code == 200  # form re-rendered with an error
+    res = paste_link(admin_client, django_capture_on_commit_callbacks, m, bad)
+    assert res.status_code == 400 and res.json()["error"]
     m.refresh_from_db()
     assert m.meet_link == "" and mail.outbox == []
 
@@ -126,31 +126,35 @@ def test_non_meet_links_rejected(admin_client, django_capture_on_commit_callback
 def test_unchanged_link_is_not_resent_but_changed_link_is(admin_client, django_capture_on_commit_callbacks,
                                                           site_setting):
     m = make_meeting()
-    admin_save(admin_client, django_capture_on_commit_callbacks, m, meet_link=LINK)
-    m.refresh_from_db()
-    admin_save(admin_client, django_capture_on_commit_callbacks, m, notes="called him")
+    paste_link(admin_client, django_capture_on_commit_callbacks, m, LINK)
+    paste_link(admin_client, django_capture_on_commit_callbacks, m, LINK)  # same link again
     assert len(mail.outbox) == 1
-    m.refresh_from_db()
     new_link = "https://meet.google.com/xyz-abcd-efg"
-    admin_save(admin_client, django_capture_on_commit_callbacks, m, meet_link=new_link)
+    paste_link(admin_client, django_capture_on_commit_callbacks, m, new_link)
     assert len(mail.outbox) == 2 and new_link in mail.outbox[1].body
 
 
 def test_clearing_link_resets_status(admin_client, django_capture_on_commit_callbacks, site_setting):
     m = make_meeting()
-    admin_save(admin_client, django_capture_on_commit_callbacks, m, meet_link=LINK)
-    m.refresh_from_db()
-    admin_save(admin_client, django_capture_on_commit_callbacks, m, meet_link="", status="link_shared")
+    paste_link(admin_client, django_capture_on_commit_callbacks, m, LINK)
+    paste_link(admin_client, django_capture_on_commit_callbacks, m, "")
     m.refresh_from_db()
     assert m.status == "new" and m.meet_link == "" and len(mail.outbox) == 1
 
 
-def test_staff_can_set_status_and_notes_only(admin_client, django_capture_on_commit_callbacks, site_setting):
-    m = make_meeting()
-    admin_save(admin_client, django_capture_on_commit_callbacks, m, status="completed", notes="done",
-               name="HACKED", email="x@evil.com")
+def test_detail_page_is_view_only(admin_client, site_setting):
+    m = make_meeting(meet_link=LINK, notes="private note")
+    url = f"/admin/enquiries/meetingrequest/{m.pk}/change/"
+    html = admin_client.get(url).content.decode()
+    assert "Kiran" in html and "kiran@example.com" in html  # the request itself is shown
+    for hidden in ('name="status"', 'name="notes"', 'name="meet_link"', "private note", LINK):
+        assert hidden not in html, hidden  # no inputs; notes and the Meet link are not shown
+    for button in ('name="_save"', 'name="_continue"', 'name="_addanother"', "deletelink"):
+        assert button not in html, button  # no Save / Save and continue / Delete
+    res = admin_client.post(url, {"status": "completed", "notes": "x", "meet_link": "", "name": "HACKED"})
+    assert res.status_code == 405  # nothing can be saved from this page, even by a crafted request
     m.refresh_from_db()
-    assert (m.status, m.notes, m.name, m.email) == ("completed", "done", "Kiran", "kiran@example.com")
+    assert (m.status, m.notes, m.name, m.meet_link) == ("new", "private note", "Kiran", LINK)
 
 
 def test_link_email_failure_recorded_then_retried(admin_client, django_capture_on_commit_callbacks,
@@ -158,7 +162,7 @@ def test_link_email_failure_recorded_then_retried(admin_client, django_capture_o
     m = make_meeting()
     monkeypatch.setattr("apps.enquiries.delivery.send_email",
                         lambda *a, **k: (_ for _ in ()).throw(OSError("smtp down")))
-    admin_save(admin_client, django_capture_on_commit_callbacks, m, meet_link=LINK)
+    paste_link(admin_client, django_capture_on_commit_callbacks, m, LINK)
     m.refresh_from_db()
     assert m.link_sent_at is None and m.link_attempts == 1 and "smtp down" in m.link_error
     assert m.status == "new"
@@ -224,3 +228,19 @@ def test_meeting_notification_retried_when_no_recipient(post, db):
     call_command("retry_failed_deliveries", "--min-age-minutes", "0")
     m.refresh_from_db()
     assert m.delivery_complete and mail.outbox[-1].subject.startswith("[URGENT]")
+
+
+def test_detail_page_shows_the_visitor_first(admin_client, site_setting):
+    from apps.enquiries.admin import MeetingRequestAdmin
+    from apps.enquiries.models import ProductEnquiry
+
+    m = make_meeting(message="Show me the switches")
+    ProductEnquiry.objects.create(meeting=m, product_name="Arteor Advance", name="Kiran",
+                                  email="kiran@example.com", phone="9876543210")
+    html = admin_client.get(f"/admin/enquiries/meetingrequest/{m.pk}/change/").content.decode()
+    order = [html.index(text) for text in ("Visitor", "kiran@example.com", "Arteor Advance", "Show me the switches",
+                                           ">Meeting<", "Handling", "Emails", "Record")]
+    assert order == sorted(order)  # visitor details on top, the record's timestamps last
+    shown = {n for _, names in MeetingRequestAdmin.detail_sections for n in names}
+    assert not {"notes", "meet_link", "public_token"} & shown
+    assert {f.name for f in MeetingRequest._meta.fields} - shown == {"id", "notes", "meet_link", "public_token"}

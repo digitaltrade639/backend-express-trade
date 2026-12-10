@@ -347,49 +347,13 @@ def form_data(m, **extra):
     return {"status": m.status, "notes": m.notes, "meet_link": m.meet_link, **extra}
 
 
-def test_changing_the_link_of_a_request_a_colleague_holds_is_blocked_in_the_classic_form_too():
+def test_the_detail_page_cannot_change_a_link_a_colleague_holds():
+    """Links are only entered on the Meeting desk, which enforces who is handling a request."""
     asha, ravi = staff("asha", role="admin", full_name="Asha Rao"), staff("ravi", role="admin")
     m = make_live()
     services.claim_meeting(m.pk, asha)
-    res = client_for(ravi).post(change_url(m), form_data(m, meet_link=LINK))
-    assert res.status_code == 200 and "Asha Rao is handling this request" in res.content.decode()
-    assert reload(m).meet_link == ""
-    # the holder herself can
-    assert client_for(asha).post(change_url(m), form_data(m, meet_link=LINK)).status_code == 302
-    assert reload(m).meet_link == LINK
-
-
-def test_the_classic_form_claims_an_unclaimed_request_when_a_link_is_saved():
-    ravi = staff("ravi", role="admin")
-    m = make_live()
-    assert client_for(ravi).post(change_url(m), form_data(m, meet_link=LINK)).status_code == 302
-    assert reload(m).assigned_to == ravi
-
-
-def test_saving_notes_on_a_request_a_colleague_changed_meanwhile_is_stopped_with_a_clear_message():
-    asha, ravi = staff("asha", role="admin"), staff("ravi", role="admin")
-    m = make_scheduled()
-    ravi_client, asha_client = client_for(ravi), client_for(asha)
-    # both open the record...
-    page = ravi_client.get(change_url(m)).content.decode()
-    loaded = page.split('name="loaded_at" value="')[1].split('"')[0]
-    # ...Asha saves first
-    assert asha_client.post(change_url(m), form_data(m, notes="Asha called the customer")).status_code == 302
-    # Ravi then saves from the stale page: refused, and Asha's note is not lost
-    res = ravi_client.post(change_url(m), form_data(m, notes="Ravi's note", loaded_at=loaded))
-    assert res.status_code == 200 and "changed by someone else" in res.content.decode()
-    assert reload(m).notes == "Asha called the customer"
-
-
-def test_saving_from_a_fresh_page_works_and_a_missing_marker_does_not_block_scripts():
-    asha = staff("asha", role="admin")
-    m = make_scheduled()
-    c = client_for(asha)
-    page = c.get(change_url(m)).content.decode()
-    loaded = page.split('name="loaded_at" value="')[1].split('"')[0]
-    assert c.post(change_url(m), form_data(m, notes="first", loaded_at=loaded)).status_code == 302
-    assert c.post(change_url(m), form_data(reload(m), notes="second")).status_code == 302  # no marker sent
-    assert reload(m).notes == "second"
+    assert client_for(ravi).post(change_url(m), form_data(m, meet_link=LINK)).status_code == 405
+    assert reload(m).meet_link == "" and reload(m).assigned_to == asha
 
 
 def test_the_handler_columns_are_read_only_in_the_form():

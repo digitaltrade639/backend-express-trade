@@ -99,3 +99,52 @@
     .desk-card h3 { padding-right: 0; }
     .desk-wait { position: static; align-self: flex-start; margin-bottom: 4px; }
 }
+
+/* ---- "Meeting desk" section on a request's detail page (single mode) ---- */
+.desk-section .desk-single { padding: 14px 16px 12px; }
+.desk-single #desk-list, .desk-single #desk-sched-list { grid-template-columns: 1fr; margin-bottom: 0; gap: 0; }
+.desk-single .desk-card { box-shadow: none; }
+.desk-single-foot {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px;
+    margin: 10px 0 0; padding: 0; font-size: 0.8125rem;
+}
+.desk-single-foot a:link, .desk-single-foot a:visited { color: var(--et-red-dark); font-weight: 600; margin-left: auto; }
+/* display:flex above would otherwise beat the hidden attribute (finished requests hide their actions) */
+.desk-actions[hidden], .desk-form[hidden] { display: none; }
+
+/* start the call: "Create Google Meet" (outlined) before a link exists, "Join meeting" (red) after */
+.desk-actions a.button { text-decoration: none; display: inline-flex; align-items: center; }
+.desk-actions a.button[hidden] { display: none; }
+.desk-actions a.desk-create:link, .desk-actions a.desk-create:visited {
+    background: #fff; color: var(--et-dark); border: 1px solid var(--border-color);
+}
+.desk-actions a.desk-create:hover { border-color: var(--et-red); color: var(--et-red); }
+.desk-actions a.desk-join:link, .desk-actions a.desk-join:visited { background: var(--et-red); color: #fff; }
+.desk-actions a.desk-join:hover { background: var(--et-red-dark); }
+
+/* ---- Meeting desk page: each list scrolls on its own, so a long queue does not stretch the page.
+ * Live requests get most of the screen; scheduled ones a little less. (Not on a request's detail
+ * page, which shows a single card.) */
+#meeting-desk:not(.desk-single) #desk-list,
+#meeting-desk:not(.desk-single) #desk-sched-list {
+    overflow-y: auto;
+    overscroll-behavior: contain;            /* the wheel scrolls the list, not the page behind it */
+    padding: 4px 6px 8px 2px;                /* room for the cards' shadow and the scrollbar */
+    align-content: start;
+    scrollbar-width: thin;
+    scrollbar-color: #c9c4be transparent;
+}
+#meeting-desk:not(.desk-single) #desk-list { max-height: max(360px, calc(100vh - 300px)); }
+#meeting-desk:not(.desk-single) #desk-sched-list { max-height: max(320px, calc(100vh - 360px)); }
+#meeting-desk #desk-list::-webkit-scrollbar,
+#meeting-desk #desk-sched-list::-webkit-scrollbar { width: 8px; }
+#meeting-desk #desk-list::-webkit-scrollbar-thumb,
+#meeting-desk #desk-sched-list::-webkit-scrollbar-thumb { background: #c9c4be; border-radius: 999px; }
+#meeting-desk #desk-list::-webkit-scrollbar-thumb:hover,
+#meeting-desk #desk-sched-list::-webkit-scrollbar-thumb:hover { background: #8a8580; }
+.desk-count {
+    display: inline-block; min-width: 22px; padding: 2px 8px; border-radius: 999px;
+    background: var(--et-red); color: #fff; text-align: center;
+    font-size: 0.6875rem; letter-spacing: 0; line-height: 1.4;
+}
+.desk-count:empty { display: none; }

@@ -147,27 +147,6 @@ def test_the_paste_action_is_csrf_protected(editor):
     assert MeetingRequest.objects.get().meet_link == ""
 
 
-def test_the_classic_admin_form_and_the_desk_apply_exactly_the_same_rules(admin_client, editor):
-    """Both paths reset the email bookkeeping the same way when the link changes."""
-    def prepared():
-        m = make_live()
-        MeetingRequest.objects.filter(pk=m.pk).update(
-            meet_link=LINK, link_sent_at=timezone.now(), link_attempts=3, link_error="old failure", status="link_shared")
-        return m
-
-    desk_meeting, form_meeting = prepared(), prepared()
-    new_link = "https://meet.google.com/xyz-abcd-efg"
-    editor.post(link_url(desk_meeting.pk), {"link": new_link})
-    admin_client.post(f"/admin/enquiries/meetingrequest/{form_meeting.pk}/change/",
-                      {"status": "link_shared", "notes": "", "meet_link": new_link})
-
-    def state(m):
-        m.refresh_from_db()
-        return (m.meet_link, m.link_sent_at, m.link_attempts, m.link_error, m.status)
-
-    assert state(desk_meeting) == state(form_meeting) == (new_link, None, 0, "", "link_shared")
-
-
 def test_clearing_a_link_resets_the_status_the_same_way_everywhere():
     m = make_live()
     services.set_meet_link(m.pk, LINK)
@@ -388,3 +367,73 @@ def test_the_feed_tells_the_page_whether_a_link_was_shared(editor):
     services.set_meet_link(linked.pk, LINK)
     items = {i["name"]: i for i in editor.get(data_url()).json()["items"]}
     assert items["Waiting"]["meet_link"] == "" and items["Linked"]["meet_link"] == LINK
+
+
+# ---- the Meeting desk section on a request's detail page ------------------------------------
+
+def detail_url(pk):
+    return reverse("admin:enquiries_meetingrequest_change", args=[pk])
+
+
+def state_url(pk):
+    return reverse("admin:enquiries_meetingrequest_desk_state", args=[pk])
+
+
+def test_detail_page_has_the_meeting_desk_section(admin_client):
+    m = make_live()
+    html = admin_client.get(detail_url(m.pk)).content.decode()
+    assert "Meeting desk" in html and 'data-single="1"' in html and 'data-can-paste="1"' in html
+    assert f'data-data-url="{state_url(m.pk)}"' in html and "enquiries/desk.js" in html
+    # the section comes right after the visitor's details
+    assert html.index(">Visitor<") < html.index('id="meeting-desk"') < html.index(">Meeting<")
+
+
+def test_state_feed_covers_one_request_in_any_status(admin_client):
+    m = make_live()
+    services.set_meet_link(m.pk, LINK, user=get_user_model().objects.get(username="admin"))
+    services.complete_meeting(m.pk, get_user_model().objects.get(username="admin"))
+    data = admin_client.get(state_url(m.pk)).json()
+    [item] = data["items"]
+    assert item["id"] == m.pk and item["status"] == "completed" and item["kind"] == "live"
+    assert admin_client.get(state_url(999999)).status_code == 404
+
+
+def test_viewers_see_the_section_but_cannot_act(viewer):
+    m = make_live()
+    html = viewer.get(detail_url(m.pk)).content.decode()
+    assert 'data-can-paste="0"' in html and "read-only" in html
+    assert viewer.get(state_url(m.pk)).status_code == 200
+    assert viewer.post(link_url(m.pk), {"link": LINK}).status_code == 403
+    m.refresh_from_db()
+    assert m.meet_link == ""
+
+
+def test_the_section_acts_through_the_desk_endpoints(editor):
+    """The section's buttons call the same endpoints as the desk, so the same rules apply."""
+    m = make_live()
+    assert editor.post(reverse("admin:enquiries_meetingrequest_desk_claim", args=[m.pk])).status_code == 200
+    assert editor.post(link_url(m.pk), {"link": LINK}).status_code == 200
+    assert editor.get(state_url(m.pk)).json()["items"][0]["claim"]["state"] == "mine"
+
+
+def test_a_bad_id_in_the_address_does_not_break_the_detail_page(admin_client):
+    res = admin_client.get("/admin/enquiries/meetingrequest/not-a-number/change/")
+    assert res.status_code in (302, 404)
+
+
+def test_detail_page_works_without_sending_people_to_the_desk_page(admin_client):
+    m = make_live()
+    html = admin_client.get(detail_url(m.pk)).content.decode()
+    section = html[html.index('id="meeting-desk"'):html.index(">Meeting<")]
+    # no link away to the Meeting desk page: everything happens right here
+    assert f'href="{reverse("admin:enquiries_meetingrequest_desk")}"' not in section
+
+
+def test_cards_can_start_the_call():
+    """Create a Google Meet room before a link exists, join it once sent: both in a new tab."""
+    from django.contrib.staticfiles import finders
+
+    js = open(finders.find("enquiries/desk.js")).read()
+    assert '"https://meet.google.com/new"' in js and '"Create Google Meet"' in js and '"Join meeting"' in js
+    assert 'a.target = "_blank"' in js and "noopener" in js
+    assert r"meet\.google\.com" in js  # only a real Meet link becomes the Join button's address

@@ -1,7 +1,7 @@
 {% extends "admin/base_site.html" %}
-{% load static %}
+{% load static static_version %}
 
-{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'enquiries/desk.css' %}">{% endblock %}
+{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% vstatic 'enquiries/desk.css' %}">{% endblock %}
 
 {% block breadcrumbs %}
 <div class="breadcrumbs">
@@ -26,11 +26,11 @@
     </div>
   </div>
 
-  <h2 class="desk-h">Live requests <small>(visitors waiting, and calls in progress until you mark them completed)</small></h2>
+  <h2 class="desk-h">Live requests <span class="desk-count" id="desk-live-count"></span> <small>(visitors waiting, and calls in progress until you mark them completed)</small></h2>
   <div id="desk-empty" class="desk-empty" hidden>Nothing live right now. This page checks again automatically.</div>
   <div id="desk-list"></div>
 
-  <h2 class="desk-h">Scheduled requests <small>(to confirm, then until completed; no alerts: these are not urgent)</small></h2>
+  <h2 class="desk-h">Scheduled requests <span class="desk-count" id="desk-sched-count"></span> <small>(to confirm, then until completed; no alerts: these are not urgent)</small></h2>
   <div id="desk-sched-empty" class="desk-empty" hidden>No scheduled requests are waiting for the team.</div>
   <div id="desk-sched-list"></div>
 
@@ -44,5 +44,5 @@
     {% if not can_paste %}<br><strong>Your role is read-only, so you can watch requests but not send links.</strong>{% endif %}
   </p>
 </div>
-<script src="{% static 'enquiries/desk.js' %}" defer></script>
+<script src="{% vstatic 'enquiries/desk.js' %}" defer></script>
 {% endblock %}

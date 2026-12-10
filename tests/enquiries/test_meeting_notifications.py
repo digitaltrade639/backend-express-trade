@@ -121,7 +121,7 @@ def test_scripts_and_tone_are_served_from_this_server(admin_client):
         head = f.read(3)
     assert head[:2] in (b"\xff\xfb", b"\xff\xf3", b"\xff\xf2") or head == b"ID3"  # an MP3 file
     html = admin_client.get(reverse("admin:index")).content.decode()
-    assert 'data-tone="/static/common/admin/notify_tone.mp3"' in html  # the alert tone every page uses
+    assert 'data-tone="/static/common/admin/notify_tone.mp3?v=' in html  # the alert tone every page uses
     desk_js = open(finders.find("enquiries/desk.js")).read()
     assert "ETAlerts.claim" in desk_js  # desk and bell share one alert per meeting
 
@@ -138,3 +138,10 @@ def test_desk_and_bell_share_one_alert_setting(admin_client):
 def test_bell_tags_live_requests_new_until_a_link_is_pasted():
     js = open(finders.find("common/admin/notifications.js")).read()
     assert '"New"' in js and "!item.has_link" in js and '"Live"' not in js
+
+
+def test_clicking_a_notification_opens_the_meeting_request_page():
+    bell_js = open(finders.find("common/admin/notifications.js")).read()
+    desk_js = open(finders.find("enquiries/desk.js")).read()
+    assert '"meet-" + item.id, item.url,' in bell_js and "data.desk_url" not in bell_js
+    assert "window.location.href = item.admin_url" in desk_js

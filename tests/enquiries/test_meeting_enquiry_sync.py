@@ -163,14 +163,6 @@ def login(role="admin"):
     return c
 
 
-def test_editing_the_meeting_status_in_the_admin_form_updates_the_enquiry(product):
-    meeting, enquiry = make_pair(product)
-    c = login()
-    res = c.post(f"/admin/enquiries/meetingrequest/{meeting.pk}/change/",
-                 {"status": "completed", "notes": "", "meet_link": ""})
-    assert res.status_code == 302 and status_of(enquiry) == "closed"
-
-
 def test_the_editable_status_column_in_the_meeting_list_updates_the_enquiry(product):
     meeting, enquiry = make_pair(product)
     c = login()

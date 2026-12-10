@@ -298,7 +298,7 @@
       notify(item.kind === "live" ? "Visitor waiting for a Google Meet link" : "New scheduled meeting request",
              item.name + (item.product ? " · " + item.product : "") +
                (item.kind === "scheduled" && item.preferred_at ? " · " + when(item.preferred_at) : ""),
-             "meet-" + item.id, item.kind === "live" ? data.desk_url : item.url, item.kind === "live");
+             "meet-" + item.id, item.url, item.kind === "live");   // click opens the meeting request's page
     });
   }
 

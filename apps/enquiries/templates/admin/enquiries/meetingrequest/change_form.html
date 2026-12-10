@@ -1,0 +1,33 @@
+{% extends "admin/change_form.html" %}
+{% load static static_version %}
+{# Meeting request detail page: the read-only sections, with a "Meeting desk" section after Visitor #}
+{# that offers the same card and actions as the Meeting desk page (enquiries/desk.js in single mode). #}
+
+{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% vstatic 'enquiries/desk.css' %}">{% endblock %}
+
+{% block field_sets %}
+{% for fieldset in adminform %}
+  {% include "admin/includes/fieldset.html" with heading_level=2 prefix="fieldset" id_prefix=0 id_suffix=forloop.counter0 %}
+  {% if forloop.first and desk %}
+  <fieldset class="module aligned desk-section">
+    <h2 class="fieldset-heading">Meeting desk</h2>
+    <div id="meeting-desk" class="desk-single" data-single="1"
+         data-data-url="{{ desk.state_url }}" data-link-url="{{ desk.link_url }}"
+         data-claim-url="{{ desk.claim_url }}" data-release-url="{{ desk.release_url }}"
+         data-complete-url="{{ desk.complete_url }}" data-poll="{{ desk.poll_seconds }}"
+         data-can-paste="{% if desk.can_paste %}1{% else %}0{% endif %}">
+      <div id="desk-list"></div>
+      <div id="desk-sched-list"></div>
+      <p class="desk-single-foot">
+        <span id="desk-status" class="desk-status">Loading...</span>
+        {% if not desk.can_paste %}<strong>Your role is read-only: you can see who is handling this, but not act on it.</strong>{% endif %}
+      </p>
+    </div>
+  </fieldset>
+  {% endif %}
+{% endfor %}
+{% endblock %}
+
+{% block admin_change_form_document_ready %}{{ block.super }}
+{% if desk %}<script src="{% vstatic 'enquiries/desk.js' %}" defer></script>{% endif %}
+{% endblock %}

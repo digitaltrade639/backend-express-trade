@@ -149,8 +149,8 @@ def test_meet_request_workflow_without_google_api(client, admin_client, django_c
     assert mail.outbox[0].subject.startswith("[URGENT]")
     meeting = MeetingRequest.objects.get()
     with django_capture_on_commit_callbacks(execute=True):
-        admin_client.post(f"/admin/enquiries/meetingrequest/{meeting.pk}/change/", {
-            "status": "new", "notes": "", "meet_link": "https://meet.google.com/abc-defg-hij"})
+        admin_client.post(f"/admin/enquiries/meetingrequest/desk/{meeting.pk}/link/",  # the Meeting desk
+                          {"link": "https://meet.google.com/abc-defg-hij"})
     assert mail.outbox[-1].to == ["kiran@example.com"] and "meet.google.com/abc-defg-hij" in mail.outbox[-1].body
 
 

@@ -1,4 +1,3 @@
-from django import forms
 from django.conf import settings
 from django.contrib import admin, messages
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied, ValidationError
@@ -96,38 +95,6 @@ class ContactEnquiryAdmin(DeliveryAdminMixin, admin.ModelAdmin):
         return obj.delivery_complete
 
 
-class MeetingAdminForm(forms.ModelForm):
-    """Guards against two staff members silently overwriting each other."""
-
-    # When the page was loaded. If somebody saved the request since, saving would overwrite their
-    # change without them knowing, so we stop and ask the person to reload.
-    loaded_at = forms.CharField(required=False, widget=forms.HiddenInput)
-    request_user = None  # set per request by MeetingRequestAdmin.get_form
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        if self.instance.pk:
-            self.initial["loaded_at"] = self.instance.updated_at.isoformat()
-
-    def clean_meet_link(self):
-        link = self.cleaned_data.get("meet_link", "")
-        m = self.instance
-        if m.pk and link != m.meet_link and claim_is_active(m) and m.assigned_to_id != self.request_user.pk:
-            raise forms.ValidationError(
-                f"{staff_name(m.assigned_to)} is handling this request. Ask them to release it, or use "
-                "Take over on the Meeting desk, before changing the link.")
-        return link
-
-    def clean(self):
-        data = super().clean()
-        loaded = (data or {}).get("loaded_at")
-        if self.instance.pk and loaded and loaded != self.instance.updated_at.isoformat():
-            raise forms.ValidationError(
-                "This request was changed by someone else after you opened it, so your changes were not "
-                "saved. Reload the page to see their changes, then edit again.")
-        return data
-
-
 class AssignmentFilter(admin.SimpleListFilter):
     """Who is handling the request: me, nobody, or somebody else."""
 
@@ -170,27 +137,59 @@ class MeetingRequestAdmin(DeliveryAdminMixin, admin.ModelAdmin):
     def handled_by(self, obj):
         return staff_name(obj.assigned_to) or "-"
 
-    # ---- safe editing: no silent overwrites between staff ---------------------------------------
-    form = MeetingAdminForm
-
-    def get_form(self, request, obj=None, **kwargs):
-        form = super().get_form(request, obj, **kwargs)
-        return type("MeetingForm", (form,), {"request_user": request.user})  # per request: never shared
-
     @admin.display(description="Emails", boolean=True)
     def email_state(self, obj):
         return obj.delivery_complete
 
+    # ---- the detail page is view-only --------------------------------------------------------
+    # Links are pasted on the Meeting desk; status changes through the list (its Status column and
+    # the actions). Notes and the Meet link are not shown here (nor public_token, the visitor's
+    # secret poll id, which staff never need): they are simply left out of the sections below.
+    # Sections, top to bottom: who the visitor is first, then the meeting, who is handling it,
+    # the emails, and the record's own timestamps. Every field on the page is read-only.
+    detail_sections = (
+        ("Visitor", ("name", "phone", "email", "visitor_type", "product", "message")),
+        ("Meeting", ("meeting_type", "preferred_at", "status")),
+        ("Handling", ("assigned_to", "assigned_at", "whatsapp_link")),
+        ("Emails", ("link_sent_at", "link_attempts", "link_error", "delivery_state", "team_notified_at",
+                    "visitor_confirmed_at", "delivery_attempts", "last_error")),
+        ("Record", ("created_at", "updated_at")),
+    )
+
     def get_readonly_fields(self, request, obj=None):
-        # public_token is the visitor's secret poll id: staff never need to see it.
-        fields = [f for f in super().get_readonly_fields(request, obj) if f != "public_token"]
-        return [*fields, "whatsapp_link"]
+        return [name for _, names in self.detail_sections for name in names]
+
+    def get_fieldsets(self, request, obj=None):
+        return [(title, {"fields": names}) for title, names in self.detail_sections]
+
+    @admin.display(description="Product")
+    def product(self, obj):
+        """The product the visitor asked about, when the meeting came from a product enquiry."""
+        try:
+            enquiry = obj.product_enquiry
+        except ObjectDoesNotExist:
+            return "-"
+        url = reverse("admin:enquiries_productenquiry_change", args=[enquiry.pk])
+        return format_html('{} (<a href="{}">open the enquiry</a>)', enquiry.product_name, url)
+
+    def change_view(self, request, object_id, form_url="", extra_context=None):
+        if request.method == "POST":
+            return HttpResponseNotAllowed(["GET"])  # nothing can be saved from this page
+        extra_context = {"title": "View meeting request", **(extra_context or {}), "show_save": False,
+                         "show_save_and_continue": False, "show_save_and_add_another": False, "show_delete": False}
+        if str(object_id).isdigit():  # anything else is Django's "does not exist" page, which has no desk
+            # the Meeting desk section (change_form.html): same card and actions as the desk
+            extra_context["desk"] = {
+                "state_url": reverse("admin:enquiries_meetingrequest_desk_state", args=[object_id]),
+                "can_paste": self.has_change_permission(request),
+                "poll_seconds": settings.MEETING_DESK_POLL_SECONDS, **self._desk_urls()}
+        return super().change_view(request, object_id, form_url, extra_context)
 
     @admin.display(description="Share by WhatsApp")
     def whatsapp_link(self, obj):
         url = obj.whatsapp_share_url() if obj.pk else ""
         if not url:
-            return "Paste a Meet link and save to get a WhatsApp share link."
+            return "Available once a Meet link has been sent (Meeting desk section above)."
         return format_html('<a href="{}" target="_blank" rel="noopener">Open WhatsApp with the link</a>', url)
 
     def save_model(self, request, obj, form, change):
@@ -212,6 +211,7 @@ class MeetingRequestAdmin(DeliveryAdminMixin, admin.ModelAdmin):
             path("desk/<int:pk>/claim/", wrap(self.desk_claim), name="enquiries_meetingrequest_desk_claim"),
             path("desk/<int:pk>/release/", wrap(self.desk_release), name="enquiries_meetingrequest_desk_release"),
             path("desk/<int:pk>/complete/", wrap(self.desk_complete), name="enquiries_meetingrequest_desk_complete"),
+            path("desk/<int:pk>/state/", wrap(never_cache(self.desk_state)), name="enquiries_meetingrequest_desk_state"),
             path("notifications/", wrap(never_cache(self.notifications_data)),
                  name="enquiries_meetingrequest_notifications"),
         ]
@@ -220,17 +220,13 @@ class MeetingRequestAdmin(DeliveryAdminMixin, admin.ModelAdmin):
     def desk_view(self, request):
         if not self.has_view_permission(request):
             raise PermissionDenied
-        link_url = reverse("admin:enquiries_meetingrequest_desk_link", args=[0]).replace("/0/link/", "/__ID__/link/")
         context = {
             **self.admin_site.each_context(request),
             "opts": self.model._meta,
             "title": "Meeting desk",
             "can_paste": self.has_change_permission(request),
             "data_url": reverse("admin:enquiries_meetingrequest_desk_data"),
-            "link_url": link_url,
-            "claim_url": link_url.replace("/link/", "/claim/"),
-            "release_url": link_url.replace("/link/", "/release/"),
-            "complete_url": link_url.replace("/link/", "/complete/"),
+            **self._desk_urls(),
             "poll_seconds": settings.MEETING_DESK_POLL_SECONDS,
             "claim_minutes": max(1, round(settings.MEETING_CLAIM_SECONDS / 60)),
         }
@@ -271,6 +267,25 @@ class MeetingRequestAdmin(DeliveryAdminMixin, admin.ModelAdmin):
         return JsonResponse({"server_time": now.isoformat(), "poll_seconds": settings.MEETING_DESK_POLL_SECONDS,
                              "claim_seconds": settings.MEETING_CLAIM_SECONDS, "me": request.user.pk,
                              "items": items})
+
+    def desk_state(self, request, pk):
+        """One request in the desk's JSON shape, for the Meeting desk section of its detail page
+        (any status, unlike the desk, which lists open requests only)."""
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+        m = MeetingRequest.objects.select_related("product_enquiry", "assigned_to").filter(pk=pk).first()
+        if m is None:
+            return JsonResponse({"error": "This request no longer exists."}, status=404)
+        now = timezone.now()
+        return JsonResponse({"server_time": now.isoformat(), "poll_seconds": settings.MEETING_DESK_POLL_SECONDS,
+                             "items": [self._desk_item(m, "live" if m.is_live else "scheduled", request, now)]})
+
+    def _desk_urls(self):
+        """URL templates the desk script fills in (__ID__ = the request's id)."""
+        link_url = reverse("admin:enquiries_meetingrequest_desk_link", args=[0]).replace("/0/link/", "/__ID__/link/")
+        return {"link_url": link_url, "claim_url": link_url.replace("/link/", "/claim/"),
+                "release_url": link_url.replace("/link/", "/release/"),
+                "complete_url": link_url.replace("/link/", "/complete/")}
 
     def notifications_data(self, request):
         """JSON for the bell in the admin header (every page): open live and scheduled meetings.

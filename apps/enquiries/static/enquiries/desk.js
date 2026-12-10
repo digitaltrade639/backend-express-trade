@@ -15,7 +15,12 @@
   var completeUrlTemplate = root.dataset.completeUrl;
   var pollMs = (parseInt(root.dataset.poll, 10) || 4) * 1000;
   var canPaste = root.dataset.canPaste === "1";
-  var csrfInput = document.querySelector("#desk-csrf input[name=csrfmiddlewaretoken]");
+  // Single mode: the same card and actions for one request, on its detail page. No alerts or
+  // title flashing there (the header bell announces new requests on every page).
+  var single = root.dataset.single === "1";
+  // the desk page has its own token form; on a detail page the admin's form already carries one
+  var csrfInput = document.querySelector("#desk-csrf input[name=csrfmiddlewaretoken]") ||
+                  document.querySelector("input[name=csrfmiddlewaretoken]");
   var csrf = csrfInput ? csrfInput.value : "";
 
   var listEl = document.getElementById("desk-list");
@@ -104,6 +109,7 @@
   }
 
   function refreshBanner() {
+    if (!bannerEl || !enableBtn) { return; }
     var notifOk = ("Notification" in window) && Notification.permission === "granted";
     var soundOn = soundReady();
     var remembered = prefOn() && notifOk;     // enabled on an earlier visit: nothing for the user to press
@@ -133,7 +139,7 @@
     });
   }
 
-  enableBtn.addEventListener("click", function () {
+  if (enableBtn) enableBtn.addEventListener("click", function () {
     // Browsers only allow sound and notification permission after a click.
     armAudio();
     if (window.ETAlerts) { window.ETAlerts.arm().then(function () { window.ETAlerts.play(1); refreshBanner(); }); }
@@ -161,7 +167,8 @@
           requireInteraction: true,
           silent: false
         });
-        n.onclick = function () { window.focus(); n.close(); };
+        // same as the bell's notifications: a click opens this meeting request's page
+        n.onclick = function () { window.focus(); if (item.admin_url) { window.location.href = item.admin_url; } n.close(); };
       } catch (e) { /* some browsers only allow notifications from a service worker */ }
     }
   }
@@ -219,6 +226,7 @@
     c.el = el("div", "desk-card");
     c.waitEl = el("span", "desk-wait");
     c.el.appendChild(c.waitEl);
+    // the same card as on the Meeting desk, also on a request's detail page
     c.el.appendChild(el("h3", null, item.name));
 
     var phoneLine = el("div", "desk-meta");
@@ -248,7 +256,20 @@
       c.takeBtn = el("button", "button", "Take over");
       c.releaseBtn = el("button", "button", "Release");
       c.completeBtn = el("button", "button desk-complete", "Mark completed");
-      [c.claimBtn, c.takeBtn, c.releaseBtn, c.completeBtn].forEach(function (b) { b.type = "button"; c.actionsEl.appendChild(b); });
+      [c.claimBtn, c.takeBtn, c.releaseBtn].forEach(function (b) { b.type = "button"; c.actionsEl.appendChild(b); });
+      // Start the call from here: create a Google Meet room (then paste its link below), and once
+      // the link has been sent, join it. Both open Google Meet in a new tab.
+      c.createLink = el("a", "button desk-create", "Create Google Meet");
+      c.createLink.href = "https://meet.google.com/new";
+      c.joinLink = el("a", "button default desk-join", "Join meeting");
+      [c.createLink, c.joinLink].forEach(function (a) {
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.title = "Opens Google Meet in a new tab";
+        c.actionsEl.appendChild(a);
+      });
+      c.completeBtn.type = "button";
+      c.actionsEl.appendChild(c.completeBtn);
       c.claimBtn.addEventListener("click", function () { doClaim(c, false); });
       c.takeBtn.addEventListener("click", function () {
         var who = c.item.claim.holder || "someone";
@@ -262,27 +283,37 @@
       c.actionsEl.appendChild(c.msgEl);
       c.el.appendChild(c.actionsEl);
 
-      c.form = el("form", "desk-form");
+      // On a detail page the card sits inside the admin's own <form>: a nested <form> is not valid,
+      // and Enter there would submit the admin form. So use a plain box and handle Enter here.
+      c.form = el(single ? "div" : "form", "desk-form");
       c.input = el("input");
       c.input.type = "text";
       c.input.autocomplete = "off";
       c.input.setAttribute("aria-label", "Google Meet link for " + item.name);
       c.sendBtn = el("button", "button default", "Send link");
-      c.sendBtn.type = "submit";
+      c.sendBtn.type = single ? "button" : "submit";
       c.form.appendChild(c.input);
       c.form.appendChild(document.createTextNode(" "));
       c.form.appendChild(c.sendBtn);
       c.formMsg = el("span", "desk-msg");
       c.form.appendChild(c.formMsg);
       c.form.addEventListener("submit", function (ev) { ev.preventDefault(); sendLink(c); });
+      if (single) {
+        c.sendBtn.addEventListener("click", function () { sendLink(c); });
+        c.input.addEventListener("keydown", function (ev) {
+          if (ev.key === "Enter") { ev.preventDefault(); sendLink(c); }
+        });
+      }
       c.el.appendChild(c.form);
     }
 
-    var detailWrap = el("div", "desk-meta");
-    var detail = el("a", null, "Open full record");
-    detail.href = item.admin_url;
-    detailWrap.appendChild(detail);
-    c.el.appendChild(detailWrap);
+    if (!single) {   // on the detail page this would link to itself
+      var detailWrap = el("div", "desk-meta");
+      var detail = el("a", null, "Open full record");
+      detail.href = item.admin_url;
+      detailWrap.appendChild(detail);
+      c.el.appendChild(detailWrap);
+    }
     return c;
   }
 
@@ -292,6 +323,8 @@
     var claim = item.claim;
     c.done = !!item.meet_link;
     c.claimState = claim.state;
+    // finished requests (only reachable in single mode: the desk lists open ones) offer no actions
+    c.closed = item.status === "completed" || item.status === "cancelled";
 
     if (claim.state === "mine") {
       c.ownerEl.textContent = "You are handling this" + (claim.seconds_ago !== null ? " (since " + ago(claim.seconds_ago) + ")" : "");
@@ -303,7 +336,9 @@
       c.ownerEl.textContent = "Nobody is handling this yet";
     }
 
-    if (item.meet_link) {
+    if (c.closed) {
+      c.stateEl.textContent = "This meeting is " + item.status + ". Nothing more to do here.";
+    } else if (item.meet_link) {
       c.stateEl.textContent = "Link sent to the visitor" + (item.kind === "live" ? "'s page" : "") + (item.link_emailed ? " and emailed." : " (email pending).");
     } else {
       c.stateEl.textContent = item.kind === "live" ? "Waiting for a Meet link" : "Waiting for the team to confirm";
@@ -323,6 +358,13 @@
       c.input.disabled = locked;
       c.sendBtn.disabled = locked;
       c.input.placeholder = locked ? claim.holder + " is handling this" : "https://meet.google.com/abc-defg-hij";
+      c.actionsEl.hidden = c.closed;
+      // the server only stores real Google Meet links; check again before using one as a link
+      var meetOk = /^https:\/\/meet\.google\.com\/[^\s]+$/.test(item.meet_link || "");
+      c.joinLink.hidden = !meetOk;
+      if (meetOk) { c.joinLink.href = item.meet_link; }
+      c.createLink.hidden = !!item.meet_link || claim.state === "other";
+      c.form.hidden = c.closed;
     }
   }
 
@@ -332,7 +374,7 @@
       var c = cards[id];
       var secs = Math.max(0, Math.floor((now - c.createdMs) / 1000));
       var cls = "desk-card";
-      if (c.done) {
+      if (c.done || c.closed) {
         cls += " desk-card--done";
         c.waitEl.textContent = "";
       } else {
@@ -381,11 +423,18 @@
     data.items.forEach(function (item) { seen[item.id] = true; });
 
     openCount = liveItems.filter(function (i) { return !i.meet_link && i.claim.state !== "other" && i.claim.state !== "mine"; }).length;
-    emptyEl.hidden = liveItems.length > 0;
-    schedEmptyEl.hidden = schedItems.length > 0;
-    updateTitle();
+    // counts in the section headings: each list scrolls, so not every card is in view
+    var liveCount = document.getElementById("desk-live-count");
+    var schedCount = document.getElementById("desk-sched-count");
+    if (liveCount) { liveCount.textContent = String(liveItems.length); }
+    if (schedCount) { schedCount.textContent = String(schedItems.length); }
+    if (emptyEl) { emptyEl.hidden = liveItems.length > 0; }
+    if (schedEmptyEl) { schedEmptyEl.hidden = schedItems.length > 0; }
     tickWaits();
-    if (toAlert) { notify(alertTitle, toAlert); }
+    if (!single) {
+      updateTitle();
+      if (toAlert) { notify(alertTitle, toAlert); }
+    }
     statusEl.textContent = "Updated " + new Date().toLocaleTimeString();
   }
 
