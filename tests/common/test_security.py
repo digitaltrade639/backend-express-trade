@@ -247,7 +247,7 @@ def test_hardened_session_and_password_settings(settings):
     assert min_len == [12]
 
 
-# ---- throttle settings: relaxed for local testing, strict in production --------------------------
+# ---- throttle settings: relaxed in dev and production, tightened from .env ------------------------
 
 def _rates(module, **env):
     """Read the form throttle and login limit as the given settings module would load them."""
@@ -267,13 +267,14 @@ def test_dev_settings_do_not_get_in_the_way_of_testing():
     assert _rates("config.settings.dev") == ["10000/hour", "1000"]
 
 
-def test_production_keeps_the_strict_limits():
-    assert _rates("config.settings.prod") == ["10/hour", "10"]
+def test_production_uses_the_relaxed_limits_like_dev():
+    assert _rates("config.settings.prod") == ["10000/hour", "1000"]
 
 
 def test_limits_can_still_be_changed_from_the_environment():
     assert _rates("config.settings.dev", THROTTLE_FORMS="3/hour", ADMIN_LOGIN_MAX_ATTEMPTS="5") == ["3/hour", "5"]
-    assert _rates("config.settings.prod", THROTTLE_FORMS="20/hour") == ["20/hour", "10"]
+    assert _rates("config.settings.prod", THROTTLE_FORMS="20/hour") == ["20/hour", "1000"]
+    assert _rates("config.settings.prod", THROTTLE_FORMS="10/hour", ADMIN_LOGIN_MAX_ATTEMPTS="10") == ["10/hour", "10"]
 
 
 # ---- CORS: any local port in development, an explicit list in production -------------------------

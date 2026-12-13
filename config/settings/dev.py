@@ -4,10 +4,10 @@ DEBUG = True
 ALLOWED_HOSTS = ["*"]
 ENABLE_API_DOCS = True
 
-# Rate limits are relaxed for local testing so you can submit forms repeatedly. Production
-# (config.settings.prod) keeps the strict defaults from base.py: 10 form submissions per hour per
-# IP and 10 admin login attempts per 15 minutes. Set THROTTLE_FORMS / ADMIN_LOGIN_MAX_ATTEMPTS in
-# .env to try other values (for example THROTTLE_FORMS=3/hour to see the limit in action).
+# Rate limits are relaxed so you can submit forms repeatedly (production uses the same relaxed
+# values, see prod.py). The strict defaults in base.py are 10 form submissions per hour per IP and
+# 10 admin login attempts per 15 minutes. Set THROTTLE_FORMS / ADMIN_LOGIN_MAX_ATTEMPTS in .env to
+# try other values (for example THROTTLE_FORMS=3/hour to see the limit in action).
 REST_FRAMEWORK = {  # noqa: F405
     **REST_FRAMEWORK,  # noqa: F405
     "DEFAULT_THROTTLE_RATES": {
