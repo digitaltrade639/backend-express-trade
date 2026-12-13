@@ -343,3 +343,37 @@ def test_admin_tells_staff_how_long_a_capped_campaign_will_take(admin_client, dj
     assert b"daily limit is 2" in res.content and b"about 3 days" in res.content
     assert len(flaky.SENT) == 2
 
+
+
+class _LoginFails:
+    """SMTP login rejected (wrong app password): open() raises before anything is sent."""
+
+    def open(self):
+        raise OSError("(535, b'5.7.8 Username and Password not accepted')")
+
+    def close(self): ...
+
+    def send(self, message):
+        raise AssertionError("must not send without a connection")
+
+
+def test_a_rejected_smtp_login_is_recorded_and_retried_later(make_subscriber, admin_client, settings, flaky):
+    make_subscriber("a@example.com")
+    make_subscriber("b@example.com")
+    campaign = ready_campaign()
+    settings.NEWSLETTER_BACKEND = "tests.newsletter.test_campaigns._LoginFails"
+    services.start_campaign(campaign)
+    assert services.process_campaign(campaign.pk) == 0
+
+    failed = CampaignDelivery.objects.filter(campaign=campaign, attempts=1)
+    assert failed.count() == 1 and "Username and Password not accepted" in failed.get().error
+    assert not CampaignDelivery.objects.filter(claimed_at__isnull=False).exists()  # nothing left locked
+    campaign.refresh_from_db()
+    assert campaign.status == Campaign.Status.SENDING
+    page = admin_client.get("/admin/newsletter/campaign/").content.decode()
+    assert "Could not connect: (535" in page  # staff see why in the "Last error" column
+
+    settings.NEWSLETTER_BACKEND = "tests.newsletter.helpers.FlakyBackend"  # password fixed
+    services.process_campaign(campaign.pk)
+    campaign.refresh_from_db()
+    assert campaign.status == Campaign.Status.SENT and sorted(flaky.SENT) == ["a@example.com", "b@example.com"]

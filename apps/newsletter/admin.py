@@ -123,7 +123,7 @@ class SubscriberAdmin(admin.ModelAdmin):
 class CampaignAdmin(RichTextAdminMixin, admin.ModelAdmin):
     rich_text_fields = ("body",)
     list_display = ("__str__", "product", "status", "ready_to_send", "recipients", "sent", "failed",
-                    "started_at", "finished_at")
+                    "last_error", "started_at", "finished_at")
     list_filter = ("status",)
     actions = ["send_test_to_me", "send_campaigns", "cancel_campaigns"]
     autocomplete_fields = ["product"]
@@ -143,6 +143,13 @@ class CampaignAdmin(RichTextAdminMixin, admin.ModelAdmin):
     @admin.display(description="Sent")
     def sent(self, obj):
         return obj._sent
+
+    @admin.display(description="Last error")
+    def last_error(self, obj):
+        """Why emails are failing (e.g. a rejected SMTP login), so staff do not have to read the log."""
+        error = (obj.deliveries.filter(sent_at__isnull=True, skipped=False).exclude(error="")
+                 .order_by("-attempts", "-pk").values_list("error", flat=True).first())
+        return error[:120] if error else "-"
 
     @admin.display(description="Failed / retrying")
     def failed(self, obj):

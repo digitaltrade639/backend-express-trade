@@ -251,7 +251,14 @@ def process_campaign(campaign_id, limit=None):
                     skipped=True, error="unsubscribed", claimed_at=None)
                 continue
             if not opened:
-                backend.open()
+                try:
+                    backend.open()  # SMTP login: a wrong password fails here, before any send
+                except Exception as exc:
+                    error = str(exc)[:500] or exc.__class__.__name__
+                    logger.warning("Newsletter could not connect to the mail server: %s", error)
+                    CampaignDelivery.objects.filter(pk=delivery.pk).update(
+                        attempts=delivery.attempts + 1, error=f"Could not connect: {error}", claimed_at=None)
+                    return handled  # nothing else can be sent this run; the cron job tries again
                 opened = True
             error = backend.send(build_message(campaign, sub))
             if error:
