@@ -163,6 +163,10 @@ MEETING_CLAIM_SECONDS = env.int("MEETING_CLAIM_SECONDS", default=120)
 MEETING_DUPLICATE_HOURS = env.int("MEETING_DUPLICATE_HOURS", default=24)
 MEETING_MAX_PER_CONTACT_PER_DAY = env.int("MEETING_MAX_PER_CONTACT_PER_DAY", default=5)
 
+# Bulk product import from a developer's computer (manage.py push_product_pdfs). Empty = the upload
+# endpoint is closed. Use a long random value (32+ characters) and remove it again after the import.
+IMPORT_TOKEN = env("IMPORT_TOKEN", default="")
+
 ENABLE_API_DOCS = env.bool("ENABLE_API_DOCS", default=False)  # Swagger UI; off in production
 
 SPECTACULAR_SETTINGS = {

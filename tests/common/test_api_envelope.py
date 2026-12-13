@@ -254,7 +254,8 @@ def test_every_api_route_is_covered_by_the_envelope_tests():
     api = {r for r in routes if r.startswith("api/v1/") and r not in ("api/v1/", "api/v1/<drf_format_suffix:format>")}
     known = ("categories", "products", "brands", "banners", "pages", "testimonials", "site-settings", "visitor-types",
              "enquiries/product", "enquiries/contact", "meetings/instant", "meetings/scheduled", "meetings/",
-             "careers/apply", "newsletter/subscribe", "newsletter/confirm", "newsletter/unsubscribe", "schema", "docs")
+             "careers/apply", "newsletter/subscribe", "newsletter/confirm", "newsletter/unsubscribe", "schema", "docs",
+             "import/products", "import/brands")  # token-protected bulk import: tests/catalog/test_import_*.py
     unknown = [r for r in api if not any(k in r for k in known)]
     assert not unknown, f"new API route(s) without envelope tests: {unknown}"
 

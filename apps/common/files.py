@@ -83,3 +83,15 @@ def validate_pdf(file):
     file.seek(0)
     if head != b"%PDF-":
         raise ValidationError("File content is not a valid PDF.")
+
+
+def validate_image(file):
+    """A JPG, PNG or WEBP whose content really is that image (never SVG: it can carry scripts)."""
+    ext = Path(file.name).suffix.lower()
+    if ext not in IMAGE_EXTENSIONS:
+        raise ValidationError("Only JPG, PNG or WEBP images are allowed.")
+    head = file.read(16)
+    file.seek(0)
+    if not _signature_matches(ext, head):
+        raise ValidationError("File content does not match its extension.")
+    _validate_real_image(file)

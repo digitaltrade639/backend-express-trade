@@ -419,3 +419,42 @@ def index_document(document_id: int, force: bool = False) -> None:
             html_content=html_with_title(document.title, html_with_images), **extra)
     except Exception:
         logger.exception("Image pass failed for ProductDocument %s", document_id)
+
+
+def copy_index(source_id: int, target_id: int) -> None:
+    """Give a document the results already extracted from another document of the same PDF file.
+
+    Several products can share one catalogue: it is read once and copied, instead of running the
+    slow extraction (images, OCR) again for each product. Images are copied into the target's own
+    folder so deleting either document never breaks the other's HTML.
+    """
+    from .models import ProductDocument
+
+    source = ProductDocument.objects.filter(pk=source_id).first()
+    target = ProductDocument.objects.filter(pk=target_id).first()
+    if source is None or target is None:
+        return
+    clear_html_images(target_id)
+    try:
+        _, names = default_storage.listdir(html_dir(source_id))
+    except (FileNotFoundError, OSError):
+        names = []
+    for name in names:
+        with default_storage.open(f"{html_dir(source_id)}/{name}", "rb") as fh:
+            default_storage.save(f"{html_dir(target_id)}/{name}", fh)
+
+    html = source.html_content
+    prefix = html_with_title(source.title, "x")[:-1]  # "<h1>Source title</h1>" (or "" when it has none)
+    if prefix and html.startswith(prefix):
+        html = html[len(prefix):]
+    html = html.replace(f"{html_dir(source_id)}/", f"{html_dir(target_id)}/")
+    points = [p for p in source.key_points.splitlines() if p.strip()]
+    if points and with_title(source.title, []) == points[:1]:
+        points = points[1:]
+    ProductDocument.objects.filter(pk=target_id).update(
+        extracted_text=source.extracted_text,
+        html_content=html_with_title(target.title, html),
+        key_points="\n".join(with_title(target.title, points)),
+        text_status=source.text_status,
+        text_extracted_at=timezone.now(),
+    )
