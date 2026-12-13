@@ -12,7 +12,7 @@ from django.utils import timezone
 from django.utils.html import linebreaks
 from django.utils.module_loading import import_string
 
-from apps.common.email import clean_header, send_email
+from apps.common.email import Email, clean_header, send_email
 from apps.common.html import clean_html, html_to_text, looks_like_html
 from apps.content.models import SiteSetting
 
@@ -26,6 +26,10 @@ CLAIM_TIMEOUT = timedelta(minutes=15)
 
 def get_backend():
     return import_string(settings.NEWSLETTER_BACKEND)()
+
+
+def _send(email, to, **kwargs):
+    send_email(email.subject, email.text(), to, html=email.html(), **kwargs)
 
 
 def confirm_url(sub):
@@ -69,19 +73,69 @@ def send_confirmation(pk):
     sub = Subscriber.objects.filter(pk=pk).first()
     if sub is None or sub.is_active or sub.unsubscribed_at or sub.confirmation_sent_at:
         return
-    body = (
-        "Hello,\n\nPlease confirm that you want to receive product news from Express Tradecom:\n\n"
-        f"{confirm_url(sub)}\n\nIf you did not ask for this, ignore this email and you will "
-        "not be subscribed.\n\nRegards,\nExpress Tradecom"
+    email = Email(
+        subject="Express Tradecom: please confirm your subscription",
+        badge="Newsletter", heading="Please confirm your subscription", greeting="Hello,",
+        intro=["Please confirm that you want to receive product news from Express Tradecom."],
+        button=("Confirm my subscription", confirm_url(sub)),
+        outro=["If you did not ask for this, ignore this email and you will not be subscribed."],
+        footer_note="You are receiving this because this address was entered in the newsletter form on our website.",
     )
     try:
-        send_email("Express Tradecom: please confirm your subscription", body, [sub.email])
+        _send(email, [sub.email])
     except Exception as exc:
         logger.exception("Confirmation email failed for subscriber %s", pk)
         Subscriber.objects.filter(pk=pk).update(
             confirmation_attempts=sub.confirmation_attempts + 1, last_error=str(exc)[:1000])
         return
     Subscriber.objects.filter(pk=pk).update(confirmation_sent_at=timezone.now(), last_error="")
+
+
+def send_confirmed_emails(pk):
+    """After a subscriber confirms: welcome them and tell the team. Idempotent, like the enquiry
+    emails: each has its own timestamp, so a retry only sends what is still missing."""
+    sub = Subscriber.objects.filter(pk=pk).first()
+    if sub is None or not sub.is_active or not sub.welcome_pending:
+        return
+    updates, errors = {}, []
+
+    if not sub.welcome_sent_at:
+        email = Email(
+            subject="Express Tradecom: you are subscribed",
+            badge="Newsletter", heading="You are subscribed", greeting="Hello,",
+            intro=["Thank you for confirming. You are now subscribed to product news from Express Tradecom: "
+                   "new products, launches and offers."],
+            button=("Visit our website", f"{settings.FRONTEND_URL}/"),
+            footer_note=f"You can unsubscribe at any time: {unsubscribe_page_url(sub)}",
+        )
+        try:
+            _send(email, [sub.email])
+            updates["welcome_sent_at"] = timezone.now()
+        except Exception as exc:
+            logger.exception("Welcome email failed for subscriber %s", pk)
+            errors.append(f"welcome: {exc}")
+
+    if not sub.team_notified_at:
+        email = Email(
+            subject=f"[Newsletter] New subscriber - {sub.email}",
+            badge="New subscriber", heading="A new newsletter subscriber",
+            intro=["Someone has confirmed their newsletter subscription."],
+            details=[("Email", sub.email), ("Source", sub.consent_source),
+                     ("Confirmed", f"{timezone.localtime(sub.confirmed_at):%d %b %Y, %H:%M %Z}"),
+                     ("Active subscribers now", Subscriber.objects.active().count())],
+            signoff=False,
+        )
+        try:
+            _send(email, SiteSetting.load().enquiry_recipients(), reply_to=sub.email)
+            updates["team_notified_at"] = timezone.now()
+        except Exception as exc:
+            logger.exception("New-subscriber alert failed for subscriber %s", pk)
+            errors.append(f"team: {exc}")
+
+    if errors:
+        updates["welcome_attempts"] = sub.welcome_attempts + 1
+    updates["last_error"] = "; ".join(errors)[:1000]
+    Subscriber.objects.filter(pk=pk).update(**updates)
 
 
 # ---- campaigns ---------------------------------------------------------------------------
@@ -100,7 +154,8 @@ def build_message(campaign, subscriber, *, test=False):
     address = SiteSetting.load().address.strip()
     unsubscribe = unsubscribe_page_url(subscriber)
     html = render_to_string("newsletter/email.html", {
-        "body": body_html, "address": address, "unsubscribe_url": unsubscribe})
+        "body": body_html, "address": address, "unsubscribe_url": unsubscribe, "subject": campaign.subject,
+        "website": settings.FRONTEND_URL, "website_label": settings.FRONTEND_URL.split("://", 1)[-1]})
     text_footer = ["", "--", "You are receiving this because you subscribed to Express Tradecom product news."]
     if address:
         text_footer.append(" ".join(address.split()))
@@ -226,5 +281,11 @@ def process_pending():
     )
     for sub in confirmations:
         send_confirmation(sub.pk)
+    welcomes = Subscriber.objects.active().filter(
+        Q(welcome_sent_at__isnull=True) | Q(team_notified_at__isnull=True),
+        welcome_requested_at__lte=cutoff, welcome_attempts__lt=settings.DELIVERY_MAX_ATTEMPTS,
+    )
+    for pk in welcomes.values_list("pk", flat=True):
+        send_confirmed_emails(pk)
     for pk in Campaign.objects.filter(status=Campaign.Status.SENDING).values_list("pk", flat=True):
         process_campaign(pk)

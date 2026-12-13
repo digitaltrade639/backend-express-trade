@@ -34,6 +34,12 @@ class Subscriber(TimeStampedModel):
     confirmation_sent_at = models.DateTimeField(null=True, blank=True, editable=False)
     confirmation_attempts = models.PositiveSmallIntegerField(default=0, editable=False)
     last_error = models.TextField(blank=True, editable=False)
+    # After a subscriber confirms: a welcome email to them and an alert to the team. Only set by
+    # confirm(), so imported subscribers (and ones confirmed before this existed) are never mailed.
+    welcome_requested_at = models.DateTimeField(null=True, blank=True, editable=False)
+    welcome_sent_at = models.DateTimeField(null=True, blank=True, editable=False)
+    team_notified_at = models.DateTimeField(null=True, blank=True, editable=False)
+    welcome_attempts = models.PositiveSmallIntegerField(default=0, editable=False)
 
     objects = SubscriberQuerySet.as_manager()
 
@@ -57,9 +63,13 @@ class Subscriber(TimeStampedModel):
             return "unsubscribed"
         return "active" if self.confirmed_at else "pending"
 
+    @property
+    def welcome_pending(self):
+        return bool(self.welcome_requested_at and not (self.welcome_sent_at and self.team_notified_at))
+
     def confirm(self):
-        self.confirmed_at = timezone.now()
-        self.save(update_fields=["confirmed_at", "updated_at"])
+        self.confirmed_at = self.welcome_requested_at = timezone.now()
+        self.save(update_fields=["confirmed_at", "welcome_requested_at", "updated_at"])
 
     def unsubscribe(self):
         self.unsubscribed_at = timezone.now()
@@ -74,6 +84,8 @@ class Subscriber(TimeStampedModel):
         self.confirmation_sent_at = None
         self.confirmation_attempts = 0
         self.last_error = ""
+        self.welcome_requested_at = self.welcome_sent_at = self.team_notified_at = None
+        self.welcome_attempts = 0
 
 
 class Campaign(TimeStampedModel):

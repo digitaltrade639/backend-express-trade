@@ -67,6 +67,8 @@ class SubscriberAdmin(admin.ModelAdmin):
     @admin.display(description="Confirmation email")
     def confirmation_email(self, obj):
         if obj.is_active:
+            if obj.welcome_pending and obj.last_error:
+                return f"confirmed; welcome/team email NOT SENT: {obj.last_error[:80]}"
             return "confirmed"
         if obj.unsubscribed_at:
             return "-"

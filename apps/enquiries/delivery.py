@@ -10,14 +10,13 @@ import mimetypes
 from django.conf import settings
 from django.utils import timezone
 
-from apps.common.email import send_email
+from apps.common.email import SITE, Email, send_email
 from apps.content.models import SiteSetting
 
 from .models import ContactEnquiry, MeetingRequest, ProductEnquiry
 
 logger = logging.getLogger(__name__)
 
-SITE = "Express Tradecom"
 
 
 def desk_url():
@@ -45,76 +44,122 @@ def _kind(obj):
     raise TypeError(type(obj))
 
 
+def _send(email, to, **kwargs):
+    send_email(email.subject, email.text(), to, html=email.html(), **kwargs)
+
+
+def _when(dt, fmt="%d %b %Y, %H:%M %Z"):
+    """A date for an email, in the site's time zone (IST), not UTC."""
+    return timezone.localtime(dt).strftime(fmt) if dt else ""
+
+
+def _contact_rows(obj):
+    return [("Name", obj.name), ("Email", obj.email), ("Phone", obj.phone or "-")]
+
+
 def _team_message(obj, kind):
-    lines = [f"Name: {obj.name}", f"Email: {obj.email}", f"Phone: {obj.phone or '-'}"]
+    """The alert to staff. Replying goes to the visitor (Reply-To)."""
+    desk = ("Open the Meeting desk", desk_url())
+    reply_note = f"Reply to this email to answer {obj.name} directly."
     if kind == "product":
         live = _live_meeting(obj)
-        subject = (f"[URGENT] Meet now: {obj.product_name} - {obj.name}" if live
-                   else f"[Enquiry] {obj.product_name} - {obj.name}")
-        if live:
-            lines += [
-                "THE VISITOR IS WAITING ON THE WEBSITE FOR A GOOGLE MEET LINK.",
-                f"Open the Meeting desk, create a Meet link in your Google account and paste it there: {desk_url()}",
-                "",
-            ]
-        lines += [
-            f"Product: {obj.product_name}",
-            f"Preferred contact: {obj.get_preferred_contact_display()}",
-            f"Preferred callback/meeting: {obj.callback_at:%d %b %Y %H:%M %Z}" if obj.callback_at else "",
-            f"Visitor type: {obj.get_visitor_type_display() or '-'}",
-        ]
+        email = Email(
+            subject=(f"[URGENT] Meet now: {obj.product_name} - {obj.name}" if live
+                     else f"[Enquiry] {obj.product_name} - {obj.name}"),
+            badge="Meet now" if live else "New product enquiry", urgent=bool(live),
+            heading=(f"{obj.name} is waiting for a Google Meet link" if live
+                     else f"New enquiry: {obj.product_name}"),
+            alert=("THE VISITOR IS WAITING ON THE WEBSITE FOR A GOOGLE MEET LINK.\n"
+                   "Create a Meet link in your Google account and paste it in the Meeting desk." if live else ""),
+            button=desk if live else None,
+            details=_contact_rows(obj) + [
+                ("Product", obj.product_name),
+                ("Preferred contact", obj.get_preferred_contact_display()),
+                ("Preferred callback/meeting", _when(obj.callback_at)),
+                ("Visitor type", obj.get_visitor_type_display() or "-"),
+            ],
+        )
     elif kind == "contact":
-        subject = f"[Contact] New message from {obj.name}"
+        email = Email(subject=f"[Contact] New message from {obj.name}", badge="Contact form",
+                      heading=f"New message from {obj.name}", details=_contact_rows(obj))
     elif kind == "meeting":
         instant = obj.meeting_type == "instant"
-        subject = (f"[URGENT] Instant meeting request - {obj.name}" if instant
-                   else f"[Meeting] Scheduled meeting request - {obj.name}")
-        lines += [
-            f"Type: {obj.get_meeting_type_display()}",
-            f"Preferred time: {obj.preferred_at:%d %b %Y %H:%M %Z}" if obj.preferred_at else "Preferred time: NOW",
-            f"Visitor type: {obj.get_visitor_type_display() or '-'}",
-            "",
-        ]
+        email = Email(
+            subject=(f"[URGENT] Instant meeting request - {obj.name}" if instant
+                     else f"[Meeting] Scheduled meeting request - {obj.name}"),
+            badge="Instant meeting" if instant else "Meeting request", urgent=instant,
+            heading=f"{'Instant' if instant else 'Scheduled'} Google Meet request from {obj.name}",
+            details=_contact_rows(obj) + [
+                ("Type", obj.get_meeting_type_display()),
+                ("Preferred time", _when(obj.preferred_at) or "NOW"),
+                ("Visitor type", obj.get_visitor_type_display() or "-"),
+            ],
+            button=desk,
+        )
         if obj.is_live:  # the visitor's page is waiting for the link right now
-            lines += ["THE VISITOR IS WAITING ON THE WEBSITE FOR THE LINK.",
-                      f"Open the Meeting desk, create a Meet link in your Google account and paste it there: {desk_url()}"]
+            email.alert = ("THE VISITOR IS WAITING ON THE WEBSITE FOR THE LINK.\n"
+                           "Create a Meet link in your Google account and paste it in the Meeting desk.")
         else:
-            lines += ["Action: create a Google Meet link in your Google account and paste it into this request "
-                      "in the admin; saving it emails the link to the visitor."]
+            email.outro = ["Action: create a Google Meet link in your Google account and paste it into this "
+                           "request in the admin; saving it emails the link to the visitor."]
     else:
-        subject = f"[Career] Application from {obj.name}" + (f" - {obj.job_title}" if obj.job_title else "")
-        if obj.job_title:
-            lines.append(f"Position: {obj.job_title}")
-    lines += ["", "Message:", obj.message or "-", "", f"Received: {obj.created_at:%d %b %Y %H:%M %Z}"]
-    return subject, "\n".join(line for line in lines if line is not None)
+        email = Email(
+            subject=f"[Career] Application from {obj.name}" + (f" - {obj.job_title}" if obj.job_title else ""),
+            badge="Career application",
+            heading=f"Job application from {obj.name}",
+            details=_contact_rows(obj) + [
+                ("Position", obj.job_title or "General application"),
+                ("Resume", "Attached to this email" if obj.resume else "Not provided"),
+            ],
+        )
+    email.details.append(("Received", _when(obj.created_at)))
+    email.message = obj.message or "-"
+    email.signoff = False
+    email.footer_note = reply_note
+    return email
+
+
+VISITOR_FOOTER = "You are receiving this email because you contacted Express Tradecom through our website."
 
 
 def _visitor_message(obj, kind):
+    """The acknowledgement to the visitor or applicant."""
+    hello = f"Hello {obj.name},"
     if kind == "meeting":
-        subject = f"{SITE}: we received your meeting request"
-        when = (f"for {obj.preferred_at:%d %b %Y at %H:%M %Z}" if obj.preferred_at
+        when = (f"for {_when(obj.preferred_at, '%d %b %Y at %H:%M %Z')}" if obj.preferred_at
                 else "- our team will respond as soon as possible")
-        body = (
-            f"Hello {obj.name},\n\nThank you. We have received your Google Meet request {when}. "
-            "We will send you the meeting link by email or WhatsApp.\n"
+        return Email(
+            subject=f"{SITE}: we received your meeting request",
+            heading="We received your meeting request", greeting=hello,
+            intro=[f"Thank you. We have received your Google Meet request {when}.",
+                   "We will send you the meeting link by email or WhatsApp."],
+            details=[("Meeting", obj.get_meeting_type_display()),
+                     ("Preferred time", _when(obj.preferred_at) or "As soon as possible")],
+            footer_note=VISITOR_FOOTER,
         )
-    elif kind == "career":
-        subject = f"{SITE}: we received your application"
-        body = (
-            f"Hello {obj.name},\n\nThank you for your interest in working with {SITE}. "
-            "We have received your application and will contact you if there is a suitable opening.\n"
+    if kind == "career":
+        return Email(
+            subject=f"{SITE}: we received your application",
+            heading="Thank you for applying", greeting=hello,
+            intro=[f"Thank you for your interest in working with {SITE}. We have received your application "
+                   "and will contact you if there is a suitable opening."],
+            details=[("Position", obj.job_title or "General application"),
+                     ("Resume", "Received" if obj.resume else "")],
+            footer_note=VISITOR_FOOTER,
         )
-    else:
-        subject = f"{SITE}: we received your enquiry"
-        about = f" about {obj.product_name}" if kind == "product" else ""
-        body = (
-            f"Hello {obj.name},\n\nThank you for contacting {SITE}{about}. "
-            "Our team will get back to you shortly.\n"
-        )
-        if _live_meeting(obj):
-            body += ("\nYou asked for a Google Meet call. The link will appear on the website page you are on "
-                     "as soon as our team is ready, and we will email it to you too.\n")
-    return subject, body + f"\nRegards,\n{SITE}"
+    about = f" about {obj.product_name}" if kind == "product" else ""
+    email = Email(
+        subject=f"{SITE}: we received your enquiry",
+        heading="Thank you for getting in touch", greeting=hello,
+        intro=[f"Thank you for contacting {SITE}{about}. Our team will get back to you shortly."],
+        details=[("Product", obj.product_name)] if kind == "product" else [],
+        message=obj.message or None, message_label="Your message",
+        footer_note=VISITOR_FOOTER,
+    )
+    if _live_meeting(obj):
+        email.alert = ("You asked for a Google Meet call. The link will appear on the website page you are on "
+                       "as soon as our team is ready, and we will email it to you too.")
+    return email
 
 
 def _recipients(setting, kind):
@@ -134,16 +179,15 @@ def deliver(obj_or_model, pk=None):
 
     if not obj.team_notified_at:
         try:
-            subject, body = _team_message(obj, kind)
             attachments = []
             if kind == "career" and obj.resume:
                 with obj.resume.open("rb") as fh:
                     name = f"resume-{obj.name}{obj.resume.name[obj.resume.name.rfind('.'):]}"
                     mime = mimetypes.guess_type(obj.resume.name)[0] or "application/octet-stream"
                     attachments.append((name, fh.read(), mime))
-            send_email(subject, body, _recipients(setting, kind), reply_to=obj.email,
-                       attachments=attachments,
-                       urgent=(kind == "meeting" and obj.meeting_type == "instant") or bool(_live_meeting(obj)))
+            _send(_team_message(obj, kind),
+                _recipients(setting, kind), reply_to=obj.email, attachments=attachments,
+                urgent=(kind == "meeting" and obj.meeting_type == "instant") or bool(_live_meeting(obj)))
             updates["team_notified_at"] = timezone.now()
         except Exception as exc:
             logger.exception("Team notification failed for %s %s", kind, pk)
@@ -151,8 +195,7 @@ def deliver(obj_or_model, pk=None):
 
     if not obj.visitor_confirmed_at:
         try:
-            subject, body = _visitor_message(obj, kind)
-            send_email(subject, body, [obj.email])
+            _send(_visitor_message(obj, kind), [obj.email])
             updates["visitor_confirmed_at"] = timezone.now()
         except Exception as exc:
             logger.exception("Visitor confirmation failed for %s %s", kind, pk)
@@ -173,15 +216,18 @@ def deliver_meet_link(pk):
     obj = MeetingRequest.objects.filter(pk=pk).first()
     if obj is None or not obj.link_pending:
         return
-    when = f"Scheduled time: {obj.preferred_at:%d %b %Y %H:%M %Z}\n" if obj.preferred_at else ""
-    body = (
-        f"Hello {obj.name},\n\nYour Google Meet link with {SITE}:\n\n{obj.meet_link}\n\n{when}"
-        "Open the link at the meeting time to join. No sign-up is needed.\n"
-        f"\nRegards,\n{SITE}"
+    email = Email(
+        subject=f"{SITE}: your Google Meet link",
+        badge="Meeting link", heading="Your Google Meet link is ready", greeting=f"Hello {obj.name},",
+        intro=[f"Your Google Meet with {SITE} is ready. Use the button below to join."],
+        details=[("Scheduled time", _when(obj.preferred_at))],
+        button=("Join Google Meet", obj.meet_link),
+        outro=["Open the link at the meeting time to join. No sign-up is needed."],
+        footer_note=VISITOR_FOOTER,
     )
     link = obj.meet_link
     try:
-        send_email(f"{SITE}: your Google Meet link", body, [obj.email], urgent=obj.meeting_type == "instant")
+        _send(email, [obj.email], urgent=obj.meeting_type == "instant")
     except Exception as exc:
         logger.exception("Meet link email failed for meeting %s", pk)
         MeetingRequest.objects.filter(pk=pk).update(

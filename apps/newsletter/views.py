@@ -11,7 +11,7 @@ from apps.common.background import run_in_background
 
 from .models import Subscriber
 from .serializers import SubscribeSerializer
-from .services import request_subscription, send_confirmation
+from .services import request_subscription, send_confirmation, send_confirmed_emails
 
 SUBSCRIBE_MESSAGE = ("Thank you. If this address can be subscribed, we have sent a confirmation email. "
                      "Please click the link in it to finish.")
@@ -51,6 +51,7 @@ class ConfirmView(PublicAPIMixin, APIView):
             raise NotFound("This link is invalid or has expired.")
         if not sub.is_active:
             sub.confirm()
+            run_in_background(send_confirmed_emails, sub.pk)
         return api_response("Your subscription is confirmed. Thank you!")
 
 

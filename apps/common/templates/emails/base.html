@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="color-scheme" content="light only">
+<title>{{ e.subject }}</title>
+</head>
+<body style="margin:0;padding:0;background:#f3f1ee;-webkit-text-size-adjust:100%;">
+{# Inbox preview text, hidden in the email itself #}
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:#f3f1ee;">{{ preheader }}&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;</div>
+
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f3f1ee;">
+<tr><td align="center" style="padding:32px 12px;">
+
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"
+       style="width:100%;max-width:600px;font-family:Arial,Helvetica,sans-serif;">
+
+  {# Header: wordmark (text, so it shows even when images are blocked) #}
+  <tr><td style="padding:0 4px 16px 4px;">
+    <a href="{{ website }}" style="text-decoration:none;font-size:20px;font-weight:bold;letter-spacing:1px;color:#e10613;">EXPRESS<span style="color:#252525;"> TRADECOM</span></a>
+  </td></tr>
+
+  {# Card #}
+  <tr><td style="background:#ffffff;border-radius:8px;border-top:4px solid #e10613;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+  <tr><td style="padding:32px 36px 8px 36px;font-size:15px;line-height:1.6;color:#3a3a3a;">
+
+    {% if e.badge %}
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 14px 0;"><tr>
+      <td style="{% if e.urgent %}background:#e10613;color:#ffffff;{% else %}background:#fff0f1;color:#d20b16;{% endif %}border-radius:4px;padding:4px 10px;font-size:11px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;">{{ e.badge }}</td>
+    </tr></table>
+    {% endif %}
+
+    <h1 style="margin:0 0 18px 0;font-size:22px;line-height:1.3;font-weight:bold;color:#252525;">{{ e.heading }}</h1>
+
+    {% if e.greeting %}<p style="margin:0 0 14px 0;">{{ e.greeting }}</p>{% endif %}
+    {% for p in e.intro %}<p style="margin:0 0 14px 0;">{{ p|linebreaksbr }}</p>{% endfor %}
+
+    {% if e.alert %}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 18px 0;"><tr>
+      <td style="{% if e.urgent %}background:#fff0f1;border-left:4px solid #e10613;color:#8f0710;{% else %}background:#f7f5f2;border-left:4px solid #8a8580;color:#3a3a3a;{% endif %}padding:14px 16px;font-size:14px;line-height:1.5;font-weight:bold;">{{ e.alert|linebreaksbr }}</td>
+    </tr></table>
+    {% endif %}
+
+    {% if rows %}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 20px 0;border-top:1px solid #ebe7e2;">
+      {% for label, value in rows %}
+      <tr>
+        <td valign="top" width="38%" style="padding:10px 12px 10px 0;border-bottom:1px solid #ebe7e2;font-size:13px;color:#8a8580;">{{ label }}</td>
+        <td valign="top" style="padding:10px 0;border-bottom:1px solid #ebe7e2;font-size:14px;color:#252525;font-weight:bold;word-break:break-word;">{{ value|urlize|linebreaksbr }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+    {% endif %}
+
+    {% if e.message is not None %}
+    <p style="margin:0 0 6px 0;font-size:13px;color:#8a8580;">{{ e.message_label }}</p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px 0;"><tr>
+      <td style="background:#f7f5f2;border-radius:6px;padding:14px 16px;font-size:14px;line-height:1.6;color:#252525;word-break:break-word;">{{ e.message|default:"-"|linebreaksbr }}</td>
+    </tr></table>
+    {% endif %}
+
+    {% if e.button %}
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 22px 0;"><tr>
+      <td style="background:#e10613;border-radius:6px;">
+        <a href="{{ e.button.1 }}" style="display:inline-block;padding:13px 26px;font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none;">{{ e.button.0 }}</a>
+      </td>
+    </tr></table>
+    <p style="margin:-10px 0 20px 0;font-size:12px;line-height:1.5;color:#8a8580;word-break:break-all;">Or copy this link: <a href="{{ e.button.1 }}" style="color:#8a8580;">{{ e.button.1 }}</a></p>
+    {% endif %}
+
+    {% for p in e.outro %}<p style="margin:0 0 14px 0;">{{ p|linebreaksbr }}</p>{% endfor %}
+
+    {% if e.signoff %}
+    <p style="margin:22px 0 24px 0;">Regards,<br><strong style="color:#252525;">The {{ site_name }} team</strong></p>
+    {% else %}
+    <div style="height:16px;line-height:16px;">&nbsp;</div>
+    {% endif %}
+
+  </td></tr>
+  </table>
+  </td></tr>
+
+  {# Footer #}
+  <tr><td style="padding:20px 8px 0 8px;font-size:12px;line-height:1.6;color:#8a8580;text-align:center;">
+    <strong style="color:#252525;">{{ site_name }}</strong><br>
+    {% if address %}{{ address|linebreaksbr }}<br>{% endif %}
+    {% if contact_phone %}{{ contact_phone }}{% if contact_email %} &middot; {% endif %}{% endif %}{% if contact_email %}<a href="mailto:{{ contact_email }}" style="color:#8a8580;">{{ contact_email }}</a>{% endif %}{% if contact_phone or contact_email %}<br>{% endif %}
+    <a href="{{ website }}" style="color:#e10613;text-decoration:none;">{{ website_label }}</a>
+    {% if e.footer_note %}<p style="margin:14px 0 0 0;font-size:11px;color:#a29d97;">{{ e.footer_note|urlize|linebreaksbr }}</p>{% endif %}
+  </td></tr>
+
+</table>
+</td></tr>
+</table>
+</body>
+</html>

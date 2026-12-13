@@ -69,6 +69,66 @@ def test_confirm_requires_post_and_activates(client, post):
     assert client.post(url).status_code == 200  # idempotent
 
 
+def _confirm(post):
+    """Subscribe, clear the confirmation email, then click the confirm link."""
+    subscribe(post)
+    sub = Subscriber.objects.get()
+    mail.outbox.clear()
+    assert post(f"/api/v1/newsletter/confirm/{sub.token}/").status_code == 200
+    return Subscriber.objects.get()
+
+
+def test_confirming_sends_a_welcome_and_alerts_the_team(post, site_setting, settings):
+    sub = _confirm(post)
+    welcome, team = mail.outbox
+    assert welcome.to == ["asha@example.com"] and "you are subscribed" in welcome.subject
+    assert f"{settings.FRONTEND_URL}/newsletter/unsubscribe/{sub.token}" in welcome.body
+    assert team.to == ["sales@example.com", "owner@example.com"]
+    assert team.subject == "[Newsletter] New subscriber - asha@example.com"
+    assert team.reply_to == ["asha@example.com"] and "Active subscribers now: 1" in team.body
+    assert sub.welcome_sent_at and sub.team_notified_at and sub.last_error == ""
+    # Clicking the link again, or the cron job, sends nothing more.
+    post(f"/api/v1/newsletter/confirm/{sub.token}/")
+    Subscriber.objects.update(welcome_requested_at=timezone.now() - timedelta(minutes=5))
+    call_command("process_newsletter")
+    assert len(mail.outbox) == 2
+
+
+def test_failed_team_alert_is_retried_without_resending_the_welcome(post, site_setting):
+    site_setting.enquiry_recipient_emails = site_setting.contact_email = ""
+    site_setting.save()
+    sub = _confirm(post)
+    assert [m.to for m in mail.outbox] == [["asha@example.com"]]
+    assert sub.welcome_sent_at and sub.team_notified_at is None and sub.welcome_attempts == 1
+    assert "team: No recipient configured" in sub.last_error
+
+    site_setting.enquiry_recipient_emails = "sales@example.com"
+    site_setting.save()
+    Subscriber.objects.update(welcome_requested_at=timezone.now() - timedelta(minutes=5))
+    call_command("process_newsletter")
+    sub.refresh_from_db()
+    assert [m.to for m in mail.outbox] == [["asha@example.com"], ["sales@example.com"]]
+    assert sub.team_notified_at and sub.last_error == ""
+
+
+def test_imported_or_previously_confirmed_subscribers_get_no_welcome(make_subscriber, site_setting):
+    make_subscriber("old@example.com")
+    call_command("process_newsletter")
+    assert mail.outbox == []
+
+
+def test_resubscribing_sends_a_fresh_welcome(client, post, site_setting):
+    sub = _confirm(post)
+    client.post(f"/api/v1/newsletter/unsubscribe/{sub.token}/")
+    Subscriber.objects.update(confirmation_requested_at=timezone.now() - timedelta(minutes=11))
+    subscribe(post)
+    sub = Subscriber.objects.get()
+    assert sub.welcome_sent_at is None and sub.team_notified_at is None
+    mail.outbox.clear()
+    post(f"/api/v1/newsletter/confirm/{sub.token}/")
+    assert len(mail.outbox) == 2
+
+
 def test_confirm_invalid_token(client):
     assert client.post("/api/v1/newsletter/confirm/nope/").status_code == 404
 
