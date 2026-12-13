@@ -33,7 +33,7 @@ def email_is_ready_for_production(app_configs, **kwargs):
         problems.append(Warning(
             "SMTP is not encrypted (neither EMAIL_USE_SSL nor EMAIL_USE_TLS): credentials and mail "
             "would travel in clear text.", id="etpl.W001"))
-    if settings.DEFAULT_FROM_EMAIL.endswith(("@example.com", "@example.org")):
+    if settings.DEFAULT_FROM_EMAIL.strip("> ").endswith(("@example.com", "@example.org")):
         problems.append(Warning(
             f"DEFAULT_FROM_EMAIL is {settings.DEFAULT_FROM_EMAIL!r}, a placeholder address.",
             hint="Use the real mailbox on the client's domain. Most SMTP providers reject other senders.",

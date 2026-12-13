@@ -12,7 +12,7 @@ from django.utils import timezone
 from django.utils.html import linebreaks
 from django.utils.module_loading import import_string
 
-from apps.common.email import Email, clean_header, send_email
+from apps.common.email import Email, clean_header, logo_url, send_email
 from apps.common.html import clean_html, html_to_text, looks_like_html
 from apps.content.models import SiteSetting
 
@@ -155,7 +155,7 @@ def build_message(campaign, subscriber, *, test=False):
     unsubscribe = unsubscribe_page_url(subscriber)
     html = render_to_string("newsletter/email.html", {
         "body": body_html, "address": address, "unsubscribe_url": unsubscribe, "subject": campaign.subject,
-        "website": settings.FRONTEND_URL, "website_label": settings.FRONTEND_URL.split("://", 1)[-1]})
+        "logo_url": logo_url(), "website": settings.FRONTEND_URL, "website_label": settings.FRONTEND_URL.split("://", 1)[-1]})
     text_footer = ["", "--", "You are receiving this because you subscribed to Express Tradecom product news."]
     if address:
         text_footer.append(" ".join(address.split()))

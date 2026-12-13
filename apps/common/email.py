@@ -10,10 +10,16 @@ from dataclasses import dataclass, field
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
 from django.template.loader import render_to_string
+from django.templatetags.static import static
 
 logger = logging.getLogger(__name__)
 
 SITE = "Express Tradecom"
+
+
+def logo_url():
+    """Absolute URL of the PNG logo served from this API's static files (emails need a full URL)."""
+    return f"{settings.API_BASE_URL}{static('common/email/logo.png')}"
 
 
 def clean_header(value, limit=150):
@@ -93,6 +99,7 @@ class Email:
             "rows": self._rows(),
             "preheader": self.preheader or (self.intro[0] if self.intro else self.heading),
             "site_name": SITE,
+            "logo_url": logo_url(),
             "website": settings.FRONTEND_URL,
             "website_label": settings.FRONTEND_URL.split("://", 1)[-1],
             "contact_email": site.contact_email,

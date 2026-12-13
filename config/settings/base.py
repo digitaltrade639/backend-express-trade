@@ -186,6 +186,13 @@ BACKGROUND_MAX_WORKERS = env.int("BACKGROUND_MAX_WORKERS", default=4)
 # Email
 EMAIL_BACKEND = env("EMAIL_BACKEND", default="django.core.mail.backends.console.EmailBackend")
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="noreply@example.com")
+# Inboxes show this name instead of the bare address (a nameless sender looks like spam).
+# Set EMAIL_FROM_NAME= (empty) to turn it off, or give DEFAULT_FROM_EMAIL as "Name <address>".
+EMAIL_FROM_NAME = env("EMAIL_FROM_NAME", default="Express Tradecom")
+if EMAIL_FROM_NAME and "<" not in DEFAULT_FROM_EMAIL:
+    from email.utils import formataddr
+
+    DEFAULT_FROM_EMAIL = formataddr((EMAIL_FROM_NAME, DEFAULT_FROM_EMAIL))
 
 # Resumes and other private uploads: outside MEDIA_ROOT, never served by the web server.
 PRIVATE_MEDIA_ROOT = env("PRIVATE_MEDIA_ROOT", default=str(BASE_DIR / "private_media"))
