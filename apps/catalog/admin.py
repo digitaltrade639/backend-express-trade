@@ -15,6 +15,21 @@ from .models import (
 from .pdf_text import index_document
 
 
+class SubcategorySelect(forms.Select):
+    """Each option carries its parent category (data-parent), so catalog/admin/subcategory_filter.js
+    can show only the subcategories of the category picked in the form."""
+
+    class Media:
+        js = ("catalog/admin/subcategory_filter.js",)
+
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        option = super().create_option(name, value, label, selected, index, subindex, attrs)
+        instance = getattr(value, "instance", None)
+        if instance is not None and instance.parent_id:
+            option["attrs"]["data-parent"] = str(instance.parent_id)
+        return option
+
+
 @admin.register(Category)
 class CategoryAdmin(admin.ModelAdmin):
     exclude = ("slug", "description", "seo_title", "seo_description")  # slug is built from the name on save
@@ -88,6 +103,17 @@ class ProductAdmin(admin.ModelAdmin):
     search_fields = ("name", "short_description")
     inlines = [ImageInline, DocumentInline]
     actions = ["publish", "unpublish", "reindex_pdfs"]
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == "category":
+            kwargs["queryset"] = Category.objects.filter(parent__isnull=True)
+        elif db_field.name == "sub_category":
+            kwargs["queryset"] = Category.objects.filter(parent__isnull=False).select_related("parent")
+            kwargs["widget"] = SubcategorySelect()
+        field = super().formfield_for_foreignkey(db_field, request, **kwargs)
+        if db_field.name == "sub_category":
+            field.label_from_instance = lambda obj: obj.name  # the category is already chosen above it
+        return field
 
     def formfield_for_dbfield(self, db_field, request, **kwargs):
         if db_field.name == "youtube_url":
