@@ -21,6 +21,17 @@ class SubcategorySerializer(serializers.ModelSerializer):
         fields = ["id", "name", "slug", "image", "description"]
 
 
+class SubcategoryListSerializer(serializers.ModelSerializer):
+    """A subcategory on its own (/subcategories/), with its parent category's slug and name."""
+
+    category = serializers.SlugRelatedField(source="parent", slug_field="slug", read_only=True)
+    category_name = serializers.CharField(source="parent.name", read_only=True)
+
+    class Meta:
+        model = Category
+        fields = ["id", "name", "slug", "image", "description", "category", "category_name"]
+
+
 class CategorySerializer(serializers.ModelSerializer):
     children = serializers.SerializerMethodField()
 

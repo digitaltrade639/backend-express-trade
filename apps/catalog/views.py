@@ -4,13 +4,14 @@ from rest_framework.filters import OrderingFilter
 
 from apps.common.api import PublicAPIMixin
 
-from .filters import ProductFilter
+from .filters import BrandFilter, ProductFilter, SubcategoryFilter
 from .models import Brand, Category, Product
 from .serializers import (
     BrandSerializer,
     CategorySerializer,
     ProductDetailSerializer,
     ProductListSerializer,
+    SubcategoryListSerializer,
 )
 
 
@@ -26,12 +27,29 @@ class CategoryViewSet(PublicAPIMixin, viewsets.ReadOnlyModelViewSet):
         return Category.objects.filter(is_active=True, parent__isnull=True).prefetch_related("children")
 
 
+class SubcategoryViewSet(PublicAPIMixin, viewsets.ReadOnlyModelViewSet):
+    """Active subcategories. ?category=<category-slug> lists the subcategories of one category."""
+
+    resource_name, resource_name_plural = "Subcategory", "Subcategories"
+    serializer_class = SubcategoryListSerializer
+    filterset_class = SubcategoryFilter
+    lookup_field = "slug"
+    pagination_class = None
+
+    def get_queryset(self):
+        return (Category.objects.filter(is_active=True, parent__isnull=False, parent__is_active=True)
+                .select_related("parent"))
+
+
 class BrandViewSet(PublicAPIMixin, viewsets.ReadOnlyModelViewSet):
-    """Active brands, A to Z. Use a brand's slug as ?brand= on /products/ to list its products."""
+    """Active brands, A to Z. Use a brand's slug as ?brand= on /products/ to list its products.
+
+    ?category=<slug> or ?subcategory=<slug> lists only brands with live products there."""
 
     resource_name, resource_name_plural = "Brand", "Brands"
     queryset = Brand.objects.filter(is_active=True)
     serializer_class = BrandSerializer
+    filterset_class = BrandFilter
     lookup_field = "slug"
     pagination_class = None
 
