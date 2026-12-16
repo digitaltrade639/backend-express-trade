@@ -240,11 +240,36 @@ class ProductVariant(models.Model):
         return f"{self.product.name} - {self.name}"
 
 
+def detect_orientation(file):
+    """"horizontal" or "vertical" from the PDF's first page (its rotation taken into account);
+    "" when the file cannot be read."""
+    from pypdf import PdfReader
+
+    try:
+        file.seek(0)
+        page = PdfReader(file).pages[0]
+        width, height = float(page.mediabox.width), float(page.mediabox.height)
+        if (page.rotation or 0) % 180:
+            width, height = height, width
+        return ProductDocument.Orientation.HORIZONTAL if width > height else ProductDocument.Orientation.VERTICAL
+    except Exception:
+        return ""
+    finally:
+        try:
+            file.seek(0)
+        except Exception:
+            pass
+
+
 class ProductDocument(models.Model):
     class Type(models.TextChoices):
         DATASHEET = "datasheet", "Datasheet"
         CATALOGUE = "catalogue", "Catalogue"
         OTHER = "other", "Other"
+
+    class Orientation(models.TextChoices):
+        HORIZONTAL = "horizontal", "Horizontal (landscape)"
+        VERTICAL = "vertical", "Vertical (portrait)"
 
     class TextStatus(models.TextChoices):
         PENDING = "pending", "Extracting…"
@@ -256,6 +281,9 @@ class ProductDocument(models.Model):
     title = models.CharField(max_length=150)
     file = models.FileField(upload_to="product_docs/", validators=[validate_pdf])
     doc_type = models.CharField(max_length=10, choices=Type.choices, default=Type.DATASHEET)
+    orientation = models.CharField(
+        max_length=10, choices=Orientation.choices, blank=True,
+        help_text="Page layout of the PDF. Leave blank to detect it from the first page on upload.")
     # Text read from the PDF so product search can match its content (see pdf_text.py).
     extracted_text = models.TextField(blank=True, editable=False)
     key_points = models.TextField(
@@ -275,6 +303,8 @@ class ProductDocument(models.Model):
     def save(self, *args, **kwargs):
         if not self.title and self.file:  # title is not asked for in the admin: use the file name
             self.title = os.path.splitext(os.path.basename(self.file.name))[0].replace("_", " ")[:150]
+        if self.file and not self.file._committed and not self.orientation:
+            self.orientation = detect_orientation(self.file)
         if self.file and not self.file._committed:  # new or replaced upload: text must be re-read
             self.text_status = self.TextStatus.PENDING
             self.extracted_text = self.html_content = ""

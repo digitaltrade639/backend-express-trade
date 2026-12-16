@@ -262,3 +262,30 @@ def test_location_lines_are_not_key_points():
         "+ 3-speed pull cord control", "Sweep: 1200 mm",
     ])
     assert extract_key_points(text) == ["3-speed pull cord control", "Sweep: 1200 mm"]
+
+
+def _pdf(width, height, rotate=0):
+    writer = PdfWriter()
+    page = writer.add_blank_page(width=width, height=height)
+    if rotate:
+        page.rotate(rotate)
+    buf = io.BytesIO()
+    writer.write(buf)
+    return SimpleUploadedFile("doc.pdf", buf.getvalue(), content_type="application/pdf")
+
+
+@pytest.mark.parametrize("width,height,rotate,expected", [
+    (842, 595, 0, "horizontal"), (595, 842, 0, "vertical"), (595, 842, 90, "horizontal"),
+])
+def test_orientation_is_detected_on_upload_and_returned(cat, client, width, height, rotate, expected):
+    product = Product.objects.create(name="Lamp", category=cat, is_active=True)
+    ProductDocument.objects.create(product=product, title="Sheet", file=_pdf(width, height, rotate))
+    assert ProductDocument.objects.get().orientation == expected
+    docs = client.get(f"/api/v1/products/{product.slug}/").json()["data"]["documents"]
+    assert docs[0]["orientation"] == expected
+
+
+def test_orientation_set_by_staff_is_kept(cat):
+    product = Product.objects.create(name="Lamp", category=cat, is_active=True)
+    doc = ProductDocument.objects.create(product=product, title="Sheet", file=_pdf(842, 595), orientation="vertical")
+    assert doc.orientation == "vertical"

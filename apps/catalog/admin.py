@@ -94,7 +94,7 @@ class CollapsibleTextarea(forms.Textarea):
 class DocumentInlineForm(forms.ModelForm):
     class Meta:
         model = ProductDocument
-        fields = ("file", "key_points")
+        fields = ("file", "orientation", "key_points")
         widgets = {"key_points": CollapsibleTextarea}
 
 
@@ -104,7 +104,7 @@ class DocumentInline(admin.StackedInline):
     formfield_overrides = REMOVABLE_FILES
     extra = 1
     max_num = 1  # single document: hides the "Add another" button
-    fields = ("file", "key_points", "html_preview")
+    fields = ("file", "orientation", "key_points", "html_preview")
     readonly_fields = ("html_preview",)
 
     @admin.display(description="PDF as HTML")

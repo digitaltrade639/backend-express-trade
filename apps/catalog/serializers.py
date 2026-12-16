@@ -111,7 +111,7 @@ class ProductDocumentSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ProductDocument
-        fields = ["id", "title", "file", "doc_type", "html"]
+        fields = ["id", "title", "file", "doc_type", "orientation", "html"]
 
 
 SNIPPET_CONTEXT = 80  # characters kept on each side of the match
