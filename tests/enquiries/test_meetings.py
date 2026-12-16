@@ -41,7 +41,7 @@ def paste_link(admin_client, capture, meeting, link):
 # ---- public API -------------------------------------------------------------------------
 
 def test_scheduled_request(post, site_setting):
-    res = send(post, SCHEDULED, base(preferred_at=future(), message="Demo please", visitor_type="trader"))
+    res = send(post, SCHEDULED, base(preferred_at=future(), message="Demo please", visitor_type="consultant"))
     assert res.status_code == 201
     m = MeetingRequest.objects.get()
     assert m.meeting_type == "scheduled" and m.status == "new" and m.meet_link == ""

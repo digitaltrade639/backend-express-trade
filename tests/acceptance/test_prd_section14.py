@@ -125,7 +125,7 @@ def test_enquiry_to_follow_up_workflow(client, admin_client, django_capture_on_c
     with django_capture_on_commit_callbacks(execute=True):
         res = client.post("/api/v1/enquiries/product/", json.dumps({
             "product": product.slug, "name": "Asha", "email": "asha@example.com", "phone": "9876543210",
-            "preferred_contact": "google_meet", "visitor_type": "distributor",
+            "preferred_contact": "google_meet", "visitor_type": "industrial_partner",
             "callback_at": (timezone.now() + timedelta(days=1)).isoformat()}), content_type="application/json")
     assert res.status_code == 201 and len(mail.outbox) == 2
     enquiry = ProductEnquiry.objects.get()

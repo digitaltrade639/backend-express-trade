@@ -317,17 +317,7 @@ EXAMPLES = {'GET /api/v1/categories/': {'200': {'categories': {'summary': 'Top-l
  'GET /api/v1/visitor-types/': {'200': {'visitor_types': {'summary': 'Options for the visitor-type selector',
                                                           'value': {'status': 'success',
                                                                     'message': 'Visitor types retrieved.',
-                                                                    'data': [{'value': 'customer',
-                                                                              'label': 'Customer'},
-                                                                             {'value': 'retailer',
-                                                                              'label': 'Retailer'},
-                                                                             {'value': 'trader',
-                                                                              'label': 'Trader'},
-                                                                             {'value': 'distributor',
-                                                                              'label': 'Distributor'},
-                                                                             {'value': 'premium_retailer',
-                                                                              'label': 'Premium '
-                                                                                       'Retailer'}]}}}},
+                                                                    'data': [{'value': 'consumer', 'label': 'Consumer'}, {'value': 'consultant', 'label': 'Consultant'}, {'value': 'retailer', 'label': 'Retailer'}, {'value': 'project_partner', 'label': 'Project Partner'}, {'value': 'industrial_partner', 'label': 'Industrial Partner'}]}}}},
  'POST /api/v1/enquiries/product/': {'201': {'phone_or_email': {'summary': 'Enquiry saved (preferred contact '
                                                                            'call/email, or Meet with a time)',
                                                                 'value': {'status': 'success',
