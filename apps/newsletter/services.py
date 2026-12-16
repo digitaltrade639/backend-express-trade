@@ -155,8 +155,10 @@ def build_message(campaign, subscriber, *, test=False):
     unsubscribe = unsubscribe_page_url(subscriber)
     html = render_to_string("newsletter/email.html", {
         "body": body_html, "address": address, "unsubscribe_url": unsubscribe, "subject": campaign.subject,
+        "product_url": campaign.product_url,
         "logo_url": logo_url(), "website": settings.FRONTEND_URL, "website_label": settings.FRONTEND_URL.split("://", 1)[-1]})
-    text_footer = ["", "--", "You are receiving this because you subscribed to Express Tradecom product news."]
+    text_footer = [f"\nView product: {campaign.product_url}"] if campaign.product_url else []
+    text_footer += ["", "--", "You are receiving this because you subscribed to Express Tradecom product news."]
     if address:
         text_footer.append(" ".join(address.split()))
     text_footer.append(f"Unsubscribe: {unsubscribe}")

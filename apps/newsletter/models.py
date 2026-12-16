@@ -1,9 +1,7 @@
 import secrets
 
-from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
-from django.utils.html import format_html
 
 from apps.catalog.models import Product
 from apps.common.html import clean_html
@@ -97,11 +95,10 @@ class Campaign(TimeStampedModel):
 
     product = models.ForeignKey(
         Product, null=True, blank=True, on_delete=models.SET_NULL, related_name="campaigns",
-        help_text="Announce a product. Leave subject and message blank to auto-fill them.",
+        help_text="Optional. Adds a 'View product' button that opens this product's page on the website.",
     )
-    subject = models.CharField(max_length=150, blank=True)
+    subject = models.CharField(max_length=150)
     body = models.TextField(
-        blank=True,
         help_text="The email message. An unsubscribe link and your address are added automatically.",
     )
     ready_to_send = models.BooleanField(
@@ -117,27 +114,17 @@ class Campaign(TimeStampedModel):
     def __str__(self):
         return self.subject or f"Campaign {self.pk}"
 
-    def fill_defaults(self):
+    @property
+    def product_url(self):
+        """The product's page on the website (/products/<category>/<product>), or "" without a product."""
         from django.conf import settings
 
-        if self.product_id:
-            if not self.subject:
-                self.subject = f"New product: {self.product.name}"
-            if not self.body:
-                url = f"{settings.FRONTEND_URL}/products/{self.product.slug}"
-                html = format_html("<p>We have added a new product: <strong>{}</strong></p>", self.product.name)
-                if self.product.short_description:
-                    html += format_html("<p>{}</p>", self.product.short_description)
-                self.body = html + format_html('<p><a href="{}">View details and enquire</a></p>', url)
-
-    def clean(self):
-        self.fill_defaults()
-        if not self.subject or not self.body:
-            raise ValidationError("Choose a product, or write a subject and a message.")
+        product = self.product
+        if product is None or not product.category_id:
+            return ""
+        return f"{settings.FRONTEND_URL}/products/{product.category.slug}/{product.slug}"
 
     def save(self, *args, **kwargs):
-        if self.status == self.Status.DRAFT:
-            self.fill_defaults()
         self.body = clean_html(self.body)
         super().save(*args, **kwargs)
 

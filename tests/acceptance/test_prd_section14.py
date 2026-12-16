@@ -164,8 +164,8 @@ def test_new_product_newsletter_announcement(client, admin_client, django_captur
     Subscriber.objects.create(email="gone@example.com", confirmed_at=now, unsubscribed_at=now)
     product = Product.objects.create(name="Smart Switch", category=Category.objects.create(name="Switches"),
                                      is_active=True)
-    campaign = Campaign.objects.create(product=product, ready_to_send=True)
-    assert "Smart Switch" in campaign.subject
+    campaign = Campaign.objects.create(product=product, subject="New: Smart Switch",
+                                       body="<p>Meet the Smart Switch.</p>", ready_to_send=True)
 
     def run(action):
         with django_capture_on_commit_callbacks(execute=True):
@@ -176,7 +176,7 @@ def test_new_product_newsletter_announcement(client, admin_client, django_captur
     mail.outbox.clear()
     run("send_campaigns")
     assert [m.to for m in mail.outbox] == [["fan@example.com"]]
-    assert f"/products/{product.slug}" in mail.outbox[0].body and "Unsubscribe:" in mail.outbox[0].body
+    assert f"/products/switches/{product.slug}" in mail.outbox[0].body and "Unsubscribe:" in mail.outbox[0].body
     campaign.refresh_from_db()
     assert campaign.status == "sent"
 

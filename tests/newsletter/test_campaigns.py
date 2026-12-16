@@ -14,18 +14,30 @@ from tests.newsletter.helpers import html_part, ready_campaign, run_action, send
 pytestmark = pytest.mark.django_db
 
 
-def test_product_campaign_autofills_subject_and_body(product, settings):
-    c = Campaign.objects.create(product=product)
-    assert c.subject == "New product: Ring Light"
-    assert "Modern pendant" in c.body
-    assert f"{settings.FRONTEND_URL}/products/{product.slug}" in c.body
-    custom = Campaign.objects.create(product=product, subject="Mine", body="Own text")
-    assert (custom.subject, custom.body) == ("Mine", "Own text")
+def test_subject_and_message_are_required_and_a_product_alone_is_not_enough(product):
+    with pytest.raises(ValidationError) as exc:
+        Campaign(product=product).full_clean()
+    assert {"subject", "body"} <= set(exc.value.message_dict)
+    Campaign(subject="Hello", body="<p>News</p>").full_clean()  # the product is optional
+    c = Campaign.objects.create(product=product, subject="Mine", body="Own text")
+    assert (c.subject, c.body) == ("Mine", "Own text")  # nothing is filled in automatically
 
 
-def test_campaign_needs_content():
-    with pytest.raises(ValidationError):
-        Campaign().clean()
+def test_a_product_campaign_has_a_view_product_button(make_subscriber, product, settings):
+    make_subscriber("a@example.com")
+    send_all(ready_campaign(product=product))
+    msg = mail.outbox[0]
+    url = f"{settings.FRONTEND_URL}/products/{product.category.slug}/{product.slug}"
+    assert url == f"{settings.FRONTEND_URL}/products/lighting/ring-light"
+    html = html_part(msg)
+    assert f'href="{url}"' in html and ">View product</a>" in html
+    assert f"View product: {url}" in msg.body
+
+
+def test_a_campaign_without_a_product_has_no_button(make_subscriber):
+    make_subscriber("a@example.com")
+    send_all(ready_campaign())
+    assert "View product" not in html_part(mail.outbox[0]) and "View product" not in mail.outbox[0].body
 
 
 @pytest.mark.parametrize("kwargs,expected", [
@@ -159,10 +171,10 @@ def test_subject_newlines_cannot_inject_headers(make_subscriber):
 
 
 def test_deleting_product_keeps_campaign(product):
-    c = Campaign.objects.create(product=product)
+    c = Campaign.objects.create(product=product, subject="Hello", body="News")
     product.delete()
     c.refresh_from_db()
-    assert c.product is None and c.subject
+    assert c.product is None and c.subject and c.product_url == ""
 
 
 def test_admin_send_action(admin_client, django_capture_on_commit_callbacks, make_subscriber):
@@ -256,14 +268,6 @@ def test_dangerous_html_in_campaign_body_is_removed_on_save():
     for bad in ("script", "onerror", "javascript"):
         assert bad not in c.body.lower()
     assert "<p>ok</p>" in c.body
-
-
-def test_product_autofill_is_html_and_escapes_the_name(product):
-    product.name = 'Ring <script>alert(1)</script> Light & more'
-    product.save()
-    c = Campaign.objects.create(product=product)
-    assert "<script>" not in c.body and "&amp; more" in c.body
-    assert f'href="http://localhost:3000/products/{product.slug}"' in c.body
 
 
 def test_older_plain_text_body_still_renders(make_subscriber):
