@@ -237,3 +237,13 @@ def test_products_without_a_brand_still_work_outside_the_admin(client, tree):
     product = make_product(tree[1], name="Old Lamp")
     assert product.brand is None
     assert client.get(f"/api/v1/products/{product.slug}/").status_code == 200
+
+
+def test_youtube_url_is_in_the_product_list_and_detail(client, tree):
+    make_product(tree[1], name="With video", youtube_url="https://youtu.be/abc123XYZ00")
+    make_product(tree[1], name="No video")
+    listing = {p["name"]: p for p in client.get("/api/v1/products/").json()["data"]["results"]}
+    assert listing["With video"]["youtubeUrl"] == "https://youtu.be/abc123XYZ00"
+    assert listing["No video"]["youtubeUrl"] == ""
+    detail = client.get(f"/api/v1/products/{Product.objects.get(name='With video').slug}/").json()["data"]
+    assert detail["youtubeUrl"] == detail["youtube_url"] == "https://youtu.be/abc123XYZ00"

@@ -119,13 +119,15 @@ class ProductListSerializer(serializers.ModelSerializer):
     primary_image = serializers.SerializerMethodField()
     vertical = serializers.CharField(read_only=True, help_text='"ambiance" or "main" (derived from is_ambiance)')
     pdf_match = serializers.SerializerMethodField()
+    youtubeUrl = serializers.CharField(  # noqa: N815 - the key name the frontend asked for
+        source="youtube_url", read_only=True, help_text='YouTube link for the product, or "" when there is none')
 
     class Meta:
         model = Product
         fields = [
             "id", "name", "slug", "short_description", "category", "category_slug",
             "sub_category", "sub_category_slug", "brand", "brand_slug",
-            "vertical", "is_ambiance", "is_featured", "primary_image", "pdf_match",
+            "vertical", "is_ambiance", "is_featured", "primary_image", "pdf_match", "youtubeUrl",
         ]
 
     @extend_schema_field(serializers.DictField(allow_null=True))

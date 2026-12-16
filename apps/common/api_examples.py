@@ -92,7 +92,7 @@ EXAMPLES = {'GET /api/v1/categories/': {'200': {'categories': {'summary': 'Top-l
                                                                                         'vertical': 'main',
                                                                                         'is_ambiance': False,
                                                                                         'is_featured': True,
-                                                                                        'primary_image': 'https://api.example.com/media/products/thumbs/photo.webp', 'pdf_match': None},
+                                                                                        'primary_image': 'https://api.example.com/media/products/thumbs/photo.webp', 'pdf_match': None, 'youtubeUrl': ''},
                                                                                        {'id': 9,
                                                                                         'name': 'Amber Glass '
                                                                                                 'Pendant',
@@ -110,7 +110,7 @@ EXAMPLES = {'GET /api/v1/categories/': {'200': {'categories': {'summary': 'Top-l
                                                                                         'vertical': 'ambiance',
                                                                                         'is_ambiance': True,
                                                                                         'is_featured': False,
-                                                                                        'primary_image': None, 'pdf_match': None},
+                                                                                        'primary_image': None, 'pdf_match': None, 'youtubeUrl': ''},
                                                                                        {'id': 10,
                                                                                         'name': 'Smart '
                                                                                                 'Ceiling Fan',
@@ -129,7 +129,7 @@ EXAMPLES = {'GET /api/v1/categories/': {'200': {'categories': {'summary': 'Top-l
                                                                                         'vertical': 'main',
                                                                                         'is_ambiance': False,
                                                                                         'is_featured': False,
-                                                                                        'primary_image': None, 'pdf_match': None}]}}}},
+                                                                                        'primary_image': None, 'pdf_match': None, 'youtubeUrl': ''}]}}}},
                            '404': {'invalid_page': {'summary': 'Page number out of range',
                                                     'value': {'status': 'error',
                                                               'message': 'Invalid page.',
@@ -155,7 +155,7 @@ EXAMPLES = {'GET /api/v1/categories/': {'200': {'categories': {'summary': 'Top-l
                                                                          'vertical': 'main',
                                                                          'is_ambiance': False,
                                                                          'is_featured': True,
-                                                                         'primary_image': 'https://api.example.com/media/products/thumbs/photo.webp', 'pdf_match': None,
+                                                                         'primary_image': 'https://api.example.com/media/products/thumbs/photo.webp', 'pdf_match': None, 'youtubeUrl': 'https://youtu.be/VIDEO_ID',
                                                                          'description': '<p>The '
                                                                                         '<strong>Modern Ring '
                                                                                         'LED Pendant '
@@ -228,7 +228,7 @@ EXAMPLES = {'GET /api/v1/categories/': {'200': {'categories': {'summary': 'Top-l
                                                                                                'vertical': 'ambiance',
                                                                                                'is_ambiance': True,
                                                                                                'is_featured': False,
-                                                                                               'primary_image': None, 'pdf_match': None}]}}}},
+                                                                                               'primary_image': None, 'pdf_match': None, 'youtubeUrl': ''}]}}}},
                                   '404': {'not_found': {'summary': 'Unknown or unpublished product',
                                                         'value': {'status': 'error',
                                                                   'message': 'No Product matches the given '
