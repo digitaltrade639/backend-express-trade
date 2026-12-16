@@ -1,5 +1,6 @@
 from django import forms
 from django.contrib import admin
+from django.core.exceptions import NON_FIELD_ERRORS
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 
@@ -13,6 +14,20 @@ from .models import (
     ProductImage,
 )
 from .pdf_text import index_document
+
+
+class ListEditForm(forms.ModelForm):
+    """The product list's inline edit (Featured order) checks only the fields it edits. Whole-product
+    rules, such as "choose a subcategory", belong to the product page: here they would refer to a
+    field the row does not have, which Django cannot show (ValueError: no field named ...)."""
+
+    def _update_errors(self, errors):
+        if hasattr(errors, "error_dict"):
+            errors.error_dict = {field: msgs for field, msgs in errors.error_dict.items()
+                                 if field in self.fields or field == NON_FIELD_ERRORS}
+            if not errors.error_dict:
+                return
+        super()._update_errors(errors)
 
 
 class SubcategorySelect(forms.Select):
@@ -97,8 +112,14 @@ class DocumentInline(admin.StackedInline):
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
     fields = ("name", "brand", "category", "sub_category", "short_description", "youtube_url",
-              "is_ambiance", "is_featured", "is_active")
-    list_display = ("name", "brand", "category", "sub_category", "is_ambiance", "is_active", "is_featured", "updated_at")
+              "is_ambiance", "is_featured", "featured_order", "is_active")
+    list_display = ("name", "brand", "category", "sub_category", "is_ambiance", "is_active", "is_featured",
+                    "featured_order", "updated_at")
+    list_editable = ("featured_order",)  # set the featured order straight from the list
+
+    def get_changelist_form(self, request, **kwargs):
+        kwargs.setdefault("form", ListEditForm)
+        return super().get_changelist_form(request, **kwargs)
     list_filter = ("is_active", "is_featured", "is_ambiance", "brand", "category")
     search_fields = ("name", "short_description")
     inlines = [ImageInline, DocumentInline]

@@ -111,13 +111,18 @@ class Product(TimeStampedModel):
     description = models.TextField(blank=True, help_text="Product overview (HTML allowed).")
     key_features = models.JSONField(default=list, blank=True, help_text="List of short feature strings.")
     is_featured = models.BooleanField(default=False)
+    featured_order = models.PositiveIntegerField(
+        null=True, blank=True,
+        help_text="Position among featured products (1 first). Only used when Featured is ticked; "
+                  "featured products without a number come after the numbered ones.")
     is_active = models.BooleanField(default=True)
     published_at = models.DateTimeField(null=True, blank=True, editable=False)
     seo_title = models.CharField(max_length=70, blank=True)
     seo_description = models.CharField(max_length=160, blank=True)
 
     class Meta:
-        ordering = ["-is_featured", "name"]
+        # Featured first, in their set order (unnumbered ones last); then everything else A to Z.
+        ordering = ["-is_featured", models.F("featured_order").asc(nulls_last=True), "name"]
         indexes = [
             models.Index(fields=["is_active", "is_ambiance", "category"]),
             models.Index(fields=["brand"]),
@@ -149,6 +154,8 @@ class Product(TimeStampedModel):
             self.slug = _unique_slug(self, self.name)
         if self.is_active and not self.published_at:
             self.published_at = timezone.now()
+        if not self.is_featured:
+            self.featured_order = None  # the order only applies to featured products
         self.description = clean_html(self.description)
         super().save(*args, **kwargs)
 

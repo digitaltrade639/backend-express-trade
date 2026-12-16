@@ -52,3 +52,15 @@ def test_a_subcategory_of_another_category_is_still_refused_on_save(admin_client
     data["sub_category"] = cats["ceiling"].pk
     assert admin_client.post(ADD, data).status_code == 302
     assert Product.objects.get(name="Fan").sub_category == cats["ceiling"]
+
+
+def test_featured_order_can_be_set_from_the_list_even_without_a_subcategory(admin_client, cats):
+    # Fans has subcategories, but this (imported) product has none: the full form would ask for one.
+    product = Product.objects.create(name="Usha Range", category=cats["fans"], is_featured=True,
+                                     brand=Brand.objects.create(name="Usha"))
+    data = {"form-TOTAL_FORMS": 1, "form-INITIAL_FORMS": 1, "form-0-id": product.pk,
+            "form-0-featured_order": 3, "_save": "Save"}
+    res = admin_client.post("/admin/catalog/product/", data)
+    assert res.status_code == 302
+    product.refresh_from_db()
+    assert product.featured_order == 3

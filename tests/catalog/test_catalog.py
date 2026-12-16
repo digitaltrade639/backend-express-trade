@@ -247,3 +247,19 @@ def test_youtube_url_is_in_the_product_list_and_detail(client, tree):
     assert listing["No video"]["youtubeUrl"] == ""
     detail = client.get(f"/api/v1/products/{Product.objects.get(name='With video').slug}/").json()["data"]
     assert detail["youtubeUrl"] == detail["youtube_url"] == "https://youtu.be/abc123XYZ00"
+
+
+def test_featured_products_come_first_in_their_set_order(client, tree, admin_client):
+    make_product(tree[1], name="Apple")
+    make_product(tree[1], name="Zeta", is_featured=True, featured_order=1)
+    make_product(tree[1], name="Beta", is_featured=True, featured_order=2)
+    make_product(tree[1], name="Alpha", is_featured=True)  # featured, no number: after the numbered ones
+    plain = make_product(tree[1], name="Banana", featured_order=7)
+    assert plain.featured_order is None  # the order only applies to featured products
+
+    def names(url):
+        return [p["name"] for p in client.get(url).json()["data"]["results"]]
+
+    assert names("/api/v1/products/") == ["Zeta", "Beta", "Alpha", "Apple", "Banana"]
+    assert names("/api/v1/products/?featured=true") == ["Zeta", "Beta", "Alpha"]
+    assert "featured_order" in admin_client.get("/admin/catalog/product/").content.decode()

@@ -59,7 +59,7 @@ class ProductViewSet(PublicAPIMixin, viewsets.ReadOnlyModelViewSet):
     lookup_field = "slug"
     filterset_class = ProductFilter
     filter_backends = [DjangoFilterBackend, OrderingFilter]
-    ordering_fields = ["name", "published_at"]
+    ordering_fields = ["name", "published_at", "featured_order"]
 
     def get_queryset(self):
         qs = Product.objects.filter(is_active=True, category__is_active=True).select_related("category", "sub_category", "brand")
