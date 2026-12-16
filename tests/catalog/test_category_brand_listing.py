@@ -85,3 +85,31 @@ def test_products_by_category_subcategory_and_brands_together(client, catalogue)
     assert names(client, "/api/v1/products/?category=fans&subcategory=ceiling-fans&brand=usha,bajaj") == ["Usha Fontana"]
     assert names(client, "/api/v1/products/?brand=havells, philips&ordering=name") == ["Havells Fan", "Philips Panel"]
     assert names(client, "/api/v1/products/?subcategory=nope") == []
+
+
+def test_categories_have_header_and_footer_images(client, catalogue, settings, tmp_path):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from PIL import Image
+
+    from apps.catalog.models import CategoryImage
+
+    settings.MEDIA_ROOT = str(tmp_path)
+
+    def png(name):
+        buf = tmp_path / name
+        Image.new("RGB", (40, 20), "red").save(buf)
+        return SimpleUploadedFile(name, buf.read_bytes(), content_type="image/png")
+
+    fans = catalogue["fans"]
+    CategoryImage.objects.create(category=fans, placement="header", image=png("h2.png"), order=2)
+    CategoryImage.objects.create(category=fans, placement="header", image=png("h1.png"), order=1)
+    CategoryImage.objects.create(category=fans, placement="footer", image=png("f.png"))
+    CategoryImage.objects.create(category=catalogue["ceiling"], placement="footer", image=png("s.png"))
+
+    data = {c["slug"]: c for c in client.get("/api/v1/categories/").json()["data"]}["fans"]
+    assert [i["order"] for i in data["header_images"]] == [1, 2]
+    assert len(data["footer_images"]) == 1 and data["footer_images"][0]["image"].endswith(".webp")
+    assert data["header_images"][0]["alt"] == "Fans"
+    assert client.get("/api/v1/categories/fans/").json()["data"]["header_images"] == data["header_images"]
+    sub = client.get("/api/v1/subcategories/ceiling-fans/").json()["data"]
+    assert sub["header_images"] == [] and len(sub["footer_images"]) == 1

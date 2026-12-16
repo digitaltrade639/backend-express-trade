@@ -7,6 +7,7 @@ from rest_framework import serializers
 from .models import (
     Brand,
     Category,
+    CategoryImage,
     Product,
     ProductDocument,
     ProductImage,
@@ -15,13 +16,38 @@ from .models import (
 )
 
 
+class CategoryImageSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CategoryImage
+        fields = ["id", "image", "alt", "order"]
+
+
+class BannerImagesMixin(serializers.Serializer):
+    """header_images and footer_images: a category's banner images, each list in its set order."""
+
+    header_images = serializers.SerializerMethodField()
+    footer_images = serializers.SerializerMethodField()
+
+    def _images(self, obj, placement):
+        images = [i for i in obj.images.all() if i.placement == placement]  # uses the prefetch
+        return CategoryImageSerializer(images, many=True, context=self.context).data
+
+    @extend_schema_field(CategoryImageSerializer(many=True))
+    def get_header_images(self, obj):
+        return self._images(obj, CategoryImage.Placement.HEADER)
+
+    @extend_schema_field(CategoryImageSerializer(many=True))
+    def get_footer_images(self, obj):
+        return self._images(obj, CategoryImage.Placement.FOOTER)
+
+
 class SubcategorySerializer(serializers.ModelSerializer):
     class Meta:
         model = Category
         fields = ["id", "name", "slug", "image", "description"]
 
 
-class SubcategoryListSerializer(serializers.ModelSerializer):
+class SubcategoryListSerializer(BannerImagesMixin, serializers.ModelSerializer):
     """A subcategory on its own (/subcategories/), with its parent category's slug and name."""
 
     category = serializers.SlugRelatedField(source="parent", slug_field="slug", read_only=True)
@@ -29,15 +55,17 @@ class SubcategoryListSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Category
-        fields = ["id", "name", "slug", "image", "description", "category", "category_name"]
+        fields = ["id", "name", "slug", "image", "description", "category", "category_name",
+                  "header_images", "footer_images"]
 
 
-class CategorySerializer(serializers.ModelSerializer):
+class CategorySerializer(BannerImagesMixin, serializers.ModelSerializer):
     children = serializers.SerializerMethodField()
 
     class Meta:
         model = Category
-        fields = ["id", "name", "slug", "image", "description", "seo_title", "seo_description", "children"]
+        fields = ["id", "name", "slug", "image", "description", "seo_title", "seo_description", "children",
+                  "header_images", "footer_images"]
 
     @extend_schema_field(SubcategorySerializer(many=True))
     def get_children(self, obj):

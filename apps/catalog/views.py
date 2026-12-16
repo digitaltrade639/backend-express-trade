@@ -24,7 +24,8 @@ class CategoryViewSet(PublicAPIMixin, viewsets.ReadOnlyModelViewSet):
     pagination_class = None
 
     def get_queryset(self):
-        return Category.objects.filter(is_active=True, parent__isnull=True).prefetch_related("children")
+        return (Category.objects.filter(is_active=True, parent__isnull=True)
+                .prefetch_related("children", "images"))
 
 
 class SubcategoryViewSet(PublicAPIMixin, viewsets.ReadOnlyModelViewSet):
@@ -38,7 +39,7 @@ class SubcategoryViewSet(PublicAPIMixin, viewsets.ReadOnlyModelViewSet):
 
     def get_queryset(self):
         return (Category.objects.filter(is_active=True, parent__isnull=False, parent__is_active=True)
-                .select_related("parent"))
+                .select_related("parent").prefetch_related("images"))
 
 
 class BrandViewSet(PublicAPIMixin, viewsets.ReadOnlyModelViewSet):

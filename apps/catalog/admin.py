@@ -9,6 +9,7 @@ from apps.common.admin import REMOVABLE_FILES
 from .models import (
     Brand,
     Category,
+    CategoryImage,
     Product,
     ProductDocument,
     ProductImage,
@@ -45,8 +46,17 @@ class SubcategorySelect(forms.Select):
         return option
 
 
+class CategoryImageInline(admin.TabularInline):
+    model = CategoryImage
+    fields = ("placement", "image", "alt", "order")
+    formfield_overrides = REMOVABLE_FILES
+    extra = 1
+    verbose_name, verbose_name_plural = "Header / footer image", "Header and footer images"
+
+
 @admin.register(Category)
 class CategoryAdmin(admin.ModelAdmin):
+    inlines = [CategoryImageInline]
     exclude = ("slug", "description", "seo_title", "seo_description")  # slug is built from the name on save
     formfield_overrides = REMOVABLE_FILES
     list_display = ("name", "parent", "order", "is_active")

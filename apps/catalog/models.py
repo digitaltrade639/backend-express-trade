@@ -66,6 +66,33 @@ class Category(TimeStampedModel):
         super().save(*args, **kwargs)
 
 
+class CategoryImage(models.Model):
+    """Banner images for a category's page: any number for the header and for the footer."""
+
+    class Placement(models.TextChoices):
+        HEADER = "header", "Header"
+        FOOTER = "footer", "Footer"
+
+    category = models.ForeignKey(Category, on_delete=models.CASCADE, related_name="images")
+    placement = models.CharField(max_length=10, choices=Placement.choices, default=Placement.HEADER)
+    image = models.ImageField(upload_to="categories/banners/")
+    alt = models.CharField(max_length=200, blank=True)
+    order = models.PositiveIntegerField(default=0, help_text="Lower numbers show first")
+
+    class Meta:
+        ordering = ["placement", "order", "id"]
+
+    def __str__(self):
+        return f"{self.category.name} {self.placement} image {self.pk or 'new'}"
+
+    def save(self, *args, **kwargs):
+        if self.image and not self.image._committed:
+            self.image = optimise_image(self.image)
+        if not self.alt and self.category_id:
+            self.alt = self.category.name
+        super().save(*args, **kwargs)
+
+
 class Brand(TimeStampedModel):
     name = models.CharField(max_length=150, unique=True)
     slug = models.SlugField(max_length=210, unique=True, blank=True)
