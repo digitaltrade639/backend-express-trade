@@ -29,7 +29,7 @@ class ProductEnquirySerializer(HoneypotMixin, serializers.ModelSerializer):
     class Meta:
         model = ProductEnquiry
         fields = ["product", "name", "email", "phone", "preferred_contact", "callback_at",
-                  "visitor_type", "message", "website"]
+                  "visitor_type", "location", "sqft", "message", "website"]
 
     def validate_callback_at(self, value):
         if value and value < timezone.now():

@@ -11,7 +11,15 @@ import csv
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from apps.catalog.models import Brand, Category, Product, ProductSpec
+from apps.catalog.models import (
+    NAME_MAX,
+    PRODUCT_NAME_MAX,
+    SHORT_DESCRIPTION_MAX,
+    Brand,
+    Category,
+    Product,
+    ProductSpec,
+)
 
 TRUE = {"1", "true", "yes", "y"}
 
@@ -44,6 +52,14 @@ class Command(BaseCommand):
                 cat_name = (row.get("category") or "").strip()
                 if not name or not cat_name:
                     raise CommandError(f"Line {line}: 'name' and 'category' are required")
+                if len(name) > PRODUCT_NAME_MAX:
+                    raise CommandError(f"Line {line}: 'name' is longer than {PRODUCT_NAME_MAX} characters")
+                for key in ("category", "subcategory", "brand"):
+                    if len((row.get(key) or "").strip()) > NAME_MAX:
+                        raise CommandError(f"Line {line}: '{key}' is longer than {NAME_MAX} characters")
+                if len((row.get("short_description") or "").strip()) > SHORT_DESCRIPTION_MAX:
+                    raise CommandError(
+                        f"Line {line}: 'short_description' is longer than {SHORT_DESCRIPTION_MAX} characters")
                 category, _ = Category.objects.get_or_create(name=cat_name, parent=None)
                 sub = (row.get("subcategory") or "").strip()
                 sub_category = None

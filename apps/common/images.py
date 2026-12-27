@@ -27,3 +27,57 @@ def optimise_image(uploaded, max_side=MAX_SIDE):
     img.save(buf, format="WEBP", quality=82, method=6)
     name = Path(getattr(uploaded, "name", "image")).stem + ".webp"
     return ContentFile(buf.getvalue(), name=name)
+
+
+from django.core.exceptions import ValidationError  # noqa: E402
+from django.utils.deconstruct import deconstructible  # noqa: E402
+
+
+@deconstructible
+class AspectRatioValidator:
+    """The uploaded image must have this width:height ratio (within 1%) and be at least min_width x
+    min_height. Checked on upload in the admin; images saved earlier are not re-checked."""
+
+    TOLERANCE = 0.01
+
+    def __init__(self, ratio_w, ratio_h, min_width, min_height, examples=""):
+        self.ratio_w, self.ratio_h = ratio_w, ratio_h
+        self.min_width, self.min_height = min_width, min_height
+        self.examples = examples
+
+    def __eq__(self, other):
+        return isinstance(other, AspectRatioValidator) and (
+            (self.ratio_w, self.ratio_h, self.min_width, self.min_height, self.examples)
+            == (other.ratio_w, other.ratio_h, other.min_width, other.min_height, other.examples))
+
+    @property
+    def help_text(self):
+        return (f"Image ratio {self.ratio_w}:{self.ratio_h}, at least {self.min_width}×{self.min_height} px"
+                + (f" (e.g. {self.examples})." if self.examples else "."))
+
+    def __call__(self, file):
+        if getattr(file, "_committed", False):
+            return  # an image already saved: only new uploads are checked
+        try:
+            file.seek(0)
+            width, height = Image.open(file).size
+        except Exception:
+            return  # not an image: the ImageField reports that itself
+        finally:
+            try:
+                file.seek(0)
+            except Exception:
+                pass
+        expected = self.ratio_w / self.ratio_h
+        if abs(width / height - expected) / expected > self.TOLERANCE:
+            raise ValidationError(
+                f"This image is {width}×{height} px. It must have a {self.ratio_w}:{self.ratio_h} ratio"
+                + (f", e.g. {self.examples}." if self.examples else "."), code="aspect_ratio")
+        if width < self.min_width or height < self.min_height:
+            raise ValidationError(
+                f"This image is {width}×{height} px, too small. Use at least {self.min_width}×{self.min_height} px.",
+                code="too_small")
+
+
+BANNER_RATIO = AspectRatioValidator(16, 9, 1280, 720, "2560×1440 or 1280×720")
+CATALOG_RATIO = AspectRatioValidator(5, 4, 720, 576, "720×576 or 1440×1152")

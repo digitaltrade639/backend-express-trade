@@ -40,6 +40,16 @@ def test_product_enquiry_saved_and_emailed(post, product, site_setting):
     assert visitor.to == ["asha@example.com"]
 
 
+def test_product_enquiry_location_and_sqft(post, product, site_setting):
+    res = send(post, PRODUCT_URL, product_payload(product, location="Ranchi, Jharkhand", sqft="1200 sq ft"))
+    assert res.status_code == 201
+    enquiry = ProductEnquiry.objects.get()
+    assert (enquiry.location, enquiry.sqft) == ("Ranchi, Jharkhand", "1200 sq ft")
+    team = mail.outbox[0]
+    assert "Ranchi, Jharkhand" in team.body and "1200 sq ft" in team.body
+    assert send(post, PRODUCT_URL, product_payload(product)).status_code == 201  # both optional
+
+
 def test_product_enquiry_validation(post, product, site_setting):
     bad_cases = [
         {"product": "nope"},
@@ -49,6 +59,8 @@ def test_product_enquiry_validation(post, product, site_setting):
         {"preferred_contact": "pigeon"},
         {"callback_at": (timezone.now() - timedelta(days=1)).isoformat()},
         {"name": ""},
+        {"location": "x" * 251},
+        {"sqft": "1" * 251},
     ]
     for override in bad_cases:
         res = send(post, PRODUCT_URL, {**product_payload(product), **override})

@@ -4,7 +4,7 @@ from django.core.exceptions import NON_FIELD_ERRORS
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 
-from apps.common.admin import REMOVABLE_FILES
+from apps.common.admin import REMOVABLE_FILES, CharLimitAdminMixin, RemovableFileInput
 
 from .models import (
     Brand,
@@ -46,6 +46,19 @@ class SubcategorySelect(forms.Select):
         return option
 
 
+class HintedFileInput(RemovableFileInput):
+    """File input that prints its help text under it. In a table of inline rows Django shows help
+    text only as a small tooltip on the column heading, which is easy to miss."""
+
+    def __init__(self, hint="", attrs=None):
+        super().__init__(attrs)
+        self.hint = hint
+
+    def render(self, name, value, attrs=None, renderer=None):
+        html = super().render(name, value, attrs, renderer)
+        return format_html('{}<div class="help">{}</div>', html, self.hint) if self.hint else html
+
+
 class CategoryImageInline(admin.TabularInline):
     model = CategoryImage
     fields = ("placement", "image", "alt", "order")
@@ -53,9 +66,15 @@ class CategoryImageInline(admin.TabularInline):
     extra = 1
     verbose_name, verbose_name_plural = "Header / footer image", "Header and footer images"
 
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        field = super().formfield_for_dbfield(db_field, request, **kwargs)
+        if db_field.name == "image":
+            field.widget = HintedFileInput(hint=db_field.help_text)
+        return field
+
 
 @admin.register(Category)
-class CategoryAdmin(admin.ModelAdmin):
+class CategoryAdmin(CharLimitAdminMixin, admin.ModelAdmin):
     inlines = [CategoryImageInline]
     exclude = ("slug", "description", "seo_title", "seo_description")  # slug is built from the name on save
     formfield_overrides = REMOVABLE_FILES
@@ -65,7 +84,7 @@ class CategoryAdmin(admin.ModelAdmin):
 
 
 @admin.register(Brand)
-class BrandAdmin(admin.ModelAdmin):
+class BrandAdmin(CharLimitAdminMixin, admin.ModelAdmin):
     fields = ("name", "logo", "image", "is_active")
     formfield_overrides = REMOVABLE_FILES
     list_display = ("name", "is_active")
@@ -120,7 +139,7 @@ class DocumentInline(admin.StackedInline):
 
 
 @admin.register(Product)
-class ProductAdmin(admin.ModelAdmin):
+class ProductAdmin(CharLimitAdminMixin, admin.ModelAdmin):
     fields = ("name", "brand", "category", "sub_category", "short_description", "youtube_url",
               "is_ambiance", "is_featured", "featured_order", "is_active")
     list_display = ("name", "brand", "category", "sub_category", "is_ambiance", "is_active", "is_featured",

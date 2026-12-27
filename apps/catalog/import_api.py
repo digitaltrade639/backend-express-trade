@@ -28,7 +28,7 @@ from apps.common.api import api_response
 from apps.common.files import validate_image, validate_pdf
 
 from . import importing
-from .models import Brand
+from .models import NAME_MAX, Brand
 from .signals import defer_indexing
 
 
@@ -101,8 +101,8 @@ class BrandImportView(APIView):
         logo = request.FILES.get("logo")
         replace = (request.data.get("replace_logo") or "").strip().lower() in importing.TRUE
         errors = []
-        if not name or len(name) > 150:
-            errors.append("'name' is required (up to 150 characters)")
+        if not name or len(name) > NAME_MAX:
+            errors.append(f"'name' is required (up to {NAME_MAX} characters)")
         if logo:
             try:
                 validate_image(logo)

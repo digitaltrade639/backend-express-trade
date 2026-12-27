@@ -77,6 +77,8 @@ def _team_message(obj, kind):
                 ("Preferred contact", obj.get_preferred_contact_display()),
                 ("Preferred callback/meeting", _when(obj.callback_at)),
                 ("Visitor type", obj.get_visitor_type_display() or "-"),
+                ("Location", obj.location or "-"),
+                ("Area (sq ft)", obj.sqft or "-"),
             ],
         )
     elif kind == "contact":

@@ -54,6 +54,8 @@ class ProductEnquiry(DeliveryTrackedModel):
     preferred_contact = models.CharField(max_length=12, choices=Contact.choices, default=Contact.CALL)
     callback_at = models.DateTimeField(null=True, blank=True)
     visitor_type = models.CharField(max_length=20, choices=VisitorType.choices, blank=True)
+    location = models.CharField(max_length=250, blank=True, help_text="Where the visitor needs the product")
+    sqft = models.CharField("Area (sq ft)", max_length=250, blank=True, help_text="Area of the site, as typed")
     message = models.TextField(blank=True, max_length=2000)
     meeting = models.OneToOneField(
         "MeetingRequest", null=True, blank=True, editable=False, on_delete=models.SET_NULL,

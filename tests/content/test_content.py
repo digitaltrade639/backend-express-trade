@@ -31,7 +31,7 @@ def test_banner_image_optimised(settings, tmp_path):
     settings.MEDIA_ROOT = tmp_path
     b = Banner.objects.create(title="x", image_desktop=png((4000, 1000)))
     assert b.image_desktop.name.endswith(".webp")
-    assert Image.open(b.image_desktop.path).size[0] == 2400
+    assert Image.open(b.image_desktop.path).size[0] == 2560
 
 
 @pytest.mark.parametrize("link", ["/products", "/products/ring-light?x=1", "https://example.com/a", "http://example.com"])

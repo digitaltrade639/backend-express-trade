@@ -78,7 +78,7 @@ class ProductEnquiryAdmin(DeliveryAdminMixin, admin.ModelAdmin):
         """The Google Meet request created from this enquiry, if any (its status drives this one)."""
         return obj.meeting.get_status_display() if obj.meeting_id else "-"
     list_filter = (*DeliveryAdminMixin.list_filter, "preferred_contact", "visitor_type")
-    search_fields = ("name", "email", "phone", "product_name")
+    search_fields = ("name", "email", "phone", "product_name", "location")
 
     @admin.display(description="Emails", boolean=True)
     def email_state(self, obj):

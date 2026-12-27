@@ -1,0 +1,6 @@
+/* See char_limit.js. */
+.char-limit-wrap { display: inline-block; max-width: 100%; vertical-align: top; }
+.char-limit-counter { font-size: 11px; margin-top: 4px; opacity: 0.8; text-align: right; }
+.char-limit-counter.char-limit-reached { color: #e5484d; opacity: 1; font-weight: 600; }
+input.char-limit-reached,
+input.char-limit-reached:focus { border-color: #e5484d !important; box-shadow: 0 0 0 1px #e5484d !important; }

@@ -5,7 +5,7 @@ import os
 
 from django.core.exceptions import ValidationError
 
-from .models import Brand, Category, Product, ProductDocument
+from .models import NAME_MAX, PRODUCT_NAME_MAX, Brand, Category, Product, ProductDocument
 
 TRUE, FALSE = {"1", "true", "yes", "y"}, {"0", "false", "no", "n"}
 FIELDS = ["name", "category", "subcategory", "brand", "document_title", "doc_type", "published"]
@@ -22,8 +22,11 @@ def clean_row(raw):
     errors = []
     if not row["name"] or not row["category"]:
         errors.append("'name' and 'category' are required")
-    if len(row["name"]) > 200:
-        errors.append("'name' is longer than 200 characters")
+    if len(row["name"]) > PRODUCT_NAME_MAX:
+        errors.append(f"'name' is longer than {PRODUCT_NAME_MAX} characters")
+    for key in ("category", "subcategory", "brand"):
+        if len(row[key]) > NAME_MAX:
+            errors.append(f"'{key}' is longer than {NAME_MAX} characters")
     row["doc_type"] = row["doc_type"].lower()
     if row["doc_type"] and row["doc_type"] not in DOC_TYPES:
         errors.append(f"doc_type must be one of {', '.join(sorted(DOC_TYPES))}")

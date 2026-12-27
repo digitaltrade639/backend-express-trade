@@ -1,13 +1,14 @@
 import os
 
 from django.core.exceptions import ValidationError
+from django.core.validators import MaxLengthValidator
 from django.db import models
 from django.utils import timezone
 from django.utils.text import slugify
 
 from apps.common.files import validate_pdf
 from apps.common.html import clean_html
-from apps.common.images import optimise_image
+from apps.common.images import BANNER_RATIO, CATALOG_RATIO, optimise_image
 from apps.common.models import TimeStampedModel
 from apps.common.validators import validate_youtube_url
 
@@ -23,15 +24,24 @@ def _unique_slug(instance, source, field="slug"):
     return slug
 
 
+# Limits for staff and the imports. The columns stay wider (150-300) so rows saved before these
+# limits still load; they must be shortened the next time they are edited.
+NAME_MAX = 50  # category, subcategory and brand names
+PRODUCT_NAME_MAX = 50
+SHORT_DESCRIPTION_MAX = 150
+
+
 class Category(TimeStampedModel):
     """Two levels: category (parent=None) and subcategory."""
 
-    name = models.CharField(max_length=150)
+    name = models.CharField(max_length=150, validators=[MaxLengthValidator(NAME_MAX)],
+                            help_text=f"At most {NAME_MAX} characters, e.g. Ceiling Fans.")
     slug = models.SlugField(max_length=210, unique=True, blank=True)
     parent = models.ForeignKey(
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="children"
     )
-    image = models.ImageField(upload_to="categories/", blank=True)
+    image = models.ImageField(upload_to="categories/", blank=True, validators=[CATALOG_RATIO],
+                              help_text=CATALOG_RATIO.help_text)
     description = models.TextField(blank=True)
     order = models.PositiveIntegerField(default=0)
     is_active = models.BooleanField(default=True)
@@ -75,7 +85,8 @@ class CategoryImage(models.Model):
 
     category = models.ForeignKey(Category, on_delete=models.CASCADE, related_name="images")
     placement = models.CharField(max_length=10, choices=Placement.choices, default=Placement.HEADER)
-    image = models.ImageField(upload_to="categories/banners/")
+    image = models.ImageField(upload_to="categories/banners/", validators=[BANNER_RATIO],
+                              help_text=BANNER_RATIO.help_text)
     alt = models.CharField(max_length=200, blank=True)
     order = models.PositiveIntegerField(default=0, help_text="Lower numbers show first")
 
@@ -87,17 +98,19 @@ class CategoryImage(models.Model):
 
     def save(self, *args, **kwargs):
         if self.image and not self.image._committed:
-            self.image = optimise_image(self.image)
+            self.image = optimise_image(self.image, max_side=2560)  # keeps a 2560×1440 banner sharp
         if not self.alt and self.category_id:
             self.alt = self.category.name
         super().save(*args, **kwargs)
 
 
 class Brand(TimeStampedModel):
-    name = models.CharField(max_length=150, unique=True)
+    name = models.CharField(max_length=150, unique=True, validators=[MaxLengthValidator(NAME_MAX)],
+                            help_text=f"At most {NAME_MAX} characters, e.g. Usha.")
     slug = models.SlugField(max_length=210, unique=True, blank=True)
     logo = models.ImageField(upload_to="brands/", blank=True)
-    image = models.ImageField(upload_to="brands/", blank=True)
+    image = models.ImageField(upload_to="brands/", blank=True, validators=[CATALOG_RATIO],
+                              help_text=CATALOG_RATIO.help_text)
     description = models.TextField(blank=True)
     is_active = models.BooleanField(default=True)
 
@@ -116,12 +129,15 @@ class Brand(TimeStampedModel):
         super().save(*args, **kwargs)
 
 
+
 class Product(TimeStampedModel):
     class Vertical(models.TextChoices):
         MAIN = "main", "Express Tradecom"
         AMBIANCE = "ambiance", "Ambiance"
 
-    name = models.CharField(max_length=200)
+    name = models.CharField(
+        max_length=200, validators=[MaxLengthValidator(PRODUCT_NAME_MAX)],
+        help_text=f"At most {PRODUCT_NAME_MAX} characters, e.g. Usha Fontana Ceiling Fan.")
     slug = models.SlugField(max_length=210, unique=True, blank=True)
     brand = models.ForeignKey(Brand, null=True, blank=True, on_delete=models.PROTECT, related_name="products")
     category = models.ForeignKey(
@@ -131,7 +147,9 @@ class Product(TimeStampedModel):
         limit_choices_to={"parent__isnull": False})
     is_ambiance = models.BooleanField(
         default=False, help_text="Tick for products of the Ambiance vertical (shown on the Ambiance page)")
-    short_description = models.CharField(max_length=300, blank=True)
+    short_description = models.CharField(
+        max_length=300, blank=True, validators=[MaxLengthValidator(SHORT_DESCRIPTION_MAX)],
+        help_text=f"At most {SHORT_DESCRIPTION_MAX} characters: one line shown on product cards.")
     youtube_url = models.URLField(
         "YouTube link", max_length=300, blank=True, validators=[validate_youtube_url],
         help_text="Optional product video, e.g. https://www.youtube.com/watch?v=... or https://youtu.be/...")
@@ -189,7 +207,7 @@ class Product(TimeStampedModel):
 
 class ProductImage(models.Model):
     product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="images")
-    image = models.ImageField(upload_to="products/")
+    image = models.ImageField(upload_to="products/", validators=[CATALOG_RATIO], help_text=CATALOG_RATIO.help_text)
     thumbnail = models.ImageField(upload_to="products/thumbs/", blank=True, editable=False)
     alt = models.CharField(max_length=200, blank=True)
     order = models.PositiveIntegerField(default=0)

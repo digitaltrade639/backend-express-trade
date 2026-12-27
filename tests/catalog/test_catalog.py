@@ -263,3 +263,50 @@ def test_featured_products_come_first_in_their_set_order(client, tree, admin_cli
     assert names("/api/v1/products/") == ["Zeta", "Beta", "Alpha", "Apple", "Banana"]
     assert names("/api/v1/products/?featured=true") == ["Zeta", "Beta", "Alpha"]
     assert "featured_order" in admin_client.get("/admin/catalog/product/").content.decode()
+
+
+def test_admin_limits_product_name_to_50_and_short_description_to_150(admin_client, tree, settings, tmp_path):
+    from tests.helpers import product_form
+
+    settings.MEDIA_ROOT = tmp_path
+    page = admin_client.get("/admin/catalog/product/add/").content.decode()
+    assert "At most 50 characters" in page and "At most 150 characters" in page
+    assert 'maxlength="50"' in page and 'maxlength="150"' in page
+    assert 'data-char-limit="50"' in page and 'data-char-limit="150"' in page
+    assert "common/admin/char_limit.js" in page and "common/admin/char_limit.css" in page
+
+    res = admin_client.post("/admin/catalog/product/add/", product_form(tree[0].pk, "N" * 51, sub_category=tree[1].pk))
+    assert res.status_code == 200 and "at most 50 characters" in res.content.decode()
+    long_text = product_form(tree[0].pk, "Lamp", sub_category=tree[1].pk, short_description="d" * 151)
+    res = admin_client.post("/admin/catalog/product/add/", long_text)
+    assert res.status_code == 200 and "at most 150 characters" in res.content.decode()
+    assert not Product.objects.exists()
+
+    ok = product_form(tree[0].pk, "N" * 50, sub_category=tree[1].pk, short_description="d" * 150)
+    assert admin_client.post("/admin/catalog/product/add/", ok).status_code == 302
+
+
+@pytest.mark.parametrize("url,data,model", [
+    ("/admin/catalog/brand/add/", {"is_active": "on"}, "Brand"),
+    ("/admin/catalog/category/add/", {"order": "0", "is_active": "on", "images-TOTAL_FORMS": "0",
+                                      "images-INITIAL_FORMS": "0"}, "Category"),
+])
+def test_admin_limits_brand_and_category_names_to_50(admin_client, settings, tmp_path, url, data, model):
+    from apps.catalog import models
+
+    settings.MEDIA_ROOT = tmp_path
+    page = admin_client.get(url).content.decode()
+    assert "At most 50 characters" in page and 'maxlength="50"' in page and 'data-char-limit="50"' in page
+    assert "common/admin/char_limit.js" in page
+    res = admin_client.post(url, {**data, "name": "N" * 51})
+    assert res.status_code == 200 and "at most 50 characters" in res.content.decode()
+    assert admin_client.post(url, {**data, "name": "N" * 50}).status_code == 302
+    assert getattr(models, model).objects.get().name == "N" * 50
+
+
+def test_imports_refuse_brand_and_category_names_over_50():
+    from apps.catalog.importing import clean_row
+
+    _, errors = clean_row({"name": "Fan", "category": "C" * 51, "brand": "B" * 51})
+    assert "'category' is longer than 50 characters" in errors and "'brand' is longer than 50 characters" in errors
+    assert clean_row({"name": "Fan", "category": "C" * 50, "brand": "B" * 50})[1] == []
