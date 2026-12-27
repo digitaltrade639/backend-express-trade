@@ -1,5 +1,4 @@
 import csv
-import logging
 
 from django.conf import settings
 from django.contrib import admin, messages
@@ -15,24 +14,9 @@ from .services import (
     check_can_start,
     confirm_url,
     process_campaign,
-    send_confirmation,
-    send_test,
     start_campaign,
     unsubscribe_page_url,
 )
-
-logger = logging.getLogger(__name__)
-
-
-def _send_test_and_log(campaign_pk, email):
-    """Background job for the "send a test" action: the admin page has already returned, so a
-    failure can only be logged."""
-    campaign = Campaign.objects.filter(pk=campaign_pk).first()
-    if campaign is None:
-        return
-    error = send_test(campaign, email)
-    if error:
-        logger.error("Test email for campaign %s failed: %s", campaign_pk, error)
 
 
 def _csv_safe(value):
@@ -51,7 +35,7 @@ class SubscriberAdmin(admin.ModelAdmin):
     readonly_fields = ("confirmation_link", "unsubscribe_link")
     list_filter = ("created_at",)
     search_fields = ("email",)
-    actions = ["export_active_csv", "resend_confirmation"]
+    actions = ["export_active_csv"]
     date_hierarchy = "created_at"
 
     def has_add_permission(self, request):
@@ -92,22 +76,6 @@ class SubscriberAdmin(admin.ModelAdmin):
             return "-"  # already unsubscribed
         return unsubscribe_page_url(obj)
 
-    def has_resend_permission(self, request):
-        return request.user.has_perm("newsletter.change_subscriber")
-
-    @admin.action(description="Resend the confirmation email (pending subscribers)", permissions=["resend"])
-    def resend_confirmation(self, request, queryset):
-        """Sends on a background thread so the page does not wait on the mail server. The outcome
-        is recorded on each subscriber and shown in the 'Confirmation email' column."""
-        pks = list(queryset.filter(confirmed_at__isnull=True, unsubscribed_at__isnull=True)
-                   .values_list("pk", flat=True))
-        Subscriber.objects.filter(pk__in=pks).update(confirmation_sent_at=None, last_error="")
-        for pk in pks:
-            run_in_background(send_confirmation, pk)
-        self.message_user(request, f"Sending the confirmation email to {len(pks)} subscriber(s). "
-                                   "Refresh this page to see the result in the 'Confirmation email' column.",
-                          messages.SUCCESS)
-
     @admin.action(description="Export confirmed subscribers (CSV)")
     def export_active_csv(self, request, queryset):
         response = HttpResponse(content_type="text/csv")
@@ -126,7 +94,7 @@ class CampaignAdmin(RichTextAdminMixin, admin.ModelAdmin):
                     "last_error", "started_at", "finished_at")
     exclude = ("ready_to_send", "status")
     list_filter = ("status",)
-    actions = ["send_test_to_me", "send_campaigns", "cancel_campaigns"]
+    actions = ["send_campaigns", "cancel_campaigns"]
     autocomplete_fields = ["product"]
 
     def get_queryset(self, request):
@@ -163,17 +131,6 @@ class CampaignAdmin(RichTextAdminMixin, admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return obj is None or obj.status == Campaign.Status.DRAFT
-
-    @admin.action(description="Send a test email to me")
-    def send_test_to_me(self, request, queryset):
-        email = request.user.email
-        if not email:
-            self.message_user(request, "Your admin user has no email address set.", messages.ERROR)
-            return
-        for campaign in queryset:
-            run_in_background(_send_test_and_log, campaign.pk, email)  # the page does not wait on the mail server
-            self.message_user(request, f"Sending a test of '{campaign}' to {email}. If it does not arrive in "
-                                       "a few minutes, the server log has the reason.", messages.SUCCESS)
 
     @admin.action(description="Send selected campaigns to all confirmed subscribers")
     def send_campaigns(self, request, queryset):

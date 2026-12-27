@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
+from django.core.mail.message import make_msgid
 from django.template.loader import render_to_string
 from django.templatetags.static import static
 
@@ -27,6 +28,16 @@ def clean_header(value, limit=150):
     return " ".join(str(value).split())[:limit]
 
 
+def message_id():
+    """A Message-ID on the sender's own domain (e.g. <...@gmail.com>). Django's default uses this
+    machine's host name (<...@srv2267526>), which does not match the From address: one of the
+    signals spam filters score."""
+    from email.utils import parseaddr
+
+    domain = parseaddr(settings.DEFAULT_FROM_EMAIL)[1].rpartition("@")[2]
+    return make_msgid(domain=domain or None)
+
+
 def send_email(subject, body, to, *, reply_to=None, attachments=(), urgent=False, html=None):
     if not to:
         raise ValueError("No recipient configured")
@@ -36,7 +47,7 @@ def send_email(subject, body, to, *, reply_to=None, attachments=(), urgent=False
         from_email=settings.DEFAULT_FROM_EMAIL,
         to=list(to),
         reply_to=[reply_to] if reply_to else None,
-        headers={"X-Priority": "1", "Importance": "High"} if urgent else None,
+        headers={"Message-ID": message_id(), **({"X-Priority": "1", "Importance": "High"} if urgent else {})},
     )
     if html:
         msg.attach_alternative(html, "text/html")

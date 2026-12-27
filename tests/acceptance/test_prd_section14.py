@@ -171,9 +171,6 @@ def test_new_product_newsletter_announcement(client, admin_client, django_captur
         with django_capture_on_commit_callbacks(execute=True):
             admin_client.post("/admin/newsletter/campaign/", {"action": action, "_selected_action": [campaign.pk]})
 
-    run("send_test_to_me")
-    assert [m.to for m in mail.outbox] == [["admin@example.com"]]
-    mail.outbox.clear()
     run("send_campaigns")
     assert [m.to for m in mail.outbox] == [["fan@example.com"]]
     assert f"/products/switches/{product.slug}" in mail.outbox[0].body and "Unsubscribe:" in mail.outbox[0].body

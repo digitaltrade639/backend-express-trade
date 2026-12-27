@@ -34,6 +34,35 @@ def test_a_product_campaign_has_a_view_product_button(make_subscriber, product, 
     assert f"View product: {url}" in msg.body
 
 
+def test_the_product_card_shows_image_name_and_short_description_above_the_button(
+        make_subscriber, product, settings, tmp_path):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from apps.catalog.models import ProductImage
+    from tests.helpers import png_bytes
+
+    settings.MEDIA_ROOT, settings.API_BASE_URL = tmp_path, "https://api.example.com"
+    ProductImage.objects.create(product=product, image=SimpleUploadedFile("p.png", png_bytes((720, 576))))
+    make_subscriber("a@example.com")
+    send_all(ready_campaign(product=product, body="<p>Our news</p>"))
+    msg = mail.outbox[0]
+    html = html_part(msg)
+    image = 'src="https://api.example.com/media/products/'
+    assert html.index("Our news") < html.index(image) < html.index(">Ring Light</a>") \
+        < html.index("Modern pendant") < html.index(">View product</a>")
+    assert msg.body.index("Ring Light\nModern pendant\nView product: ") > msg.body.index("Our news")
+
+
+def test_the_product_card_works_without_an_image_or_short_description(make_subscriber, product):
+    product.short_description = ""
+    product.save()
+    make_subscriber("a@example.com")
+    send_all(ready_campaign(product=product))
+    html = html_part(mail.outbox[0])
+    assert ">Ring Light</a>" in html and ">View product</a>" in html and "<img" in html  # the logo only
+    assert html.count("<img") == 1
+
+
 def test_a_campaign_without_a_product_has_no_button(make_subscriber):
     make_subscriber("a@example.com")
     send_all(ready_campaign())
@@ -196,23 +225,10 @@ def test_admin_cannot_send_twice(admin_client, django_capture_on_commit_callback
     assert len(mail.outbox) == 1
 
 
-def test_admin_send_test_goes_only_to_the_admin(admin_client, django_capture_on_commit_callbacks,
-                                                 make_subscriber):
-    make_subscriber("customer@example.com")
-    c = ready_campaign()
-    run_action(admin_client, django_capture_on_commit_callbacks, "campaign", "send_test_to_me", [c.pk])
-    assert [m.to for m in mail.outbox] == [["admin@example.com"]]
-    assert mail.outbox[0].subject.startswith("[TEST]")
-    assert Campaign.objects.get().status == "draft" and CampaignDelivery.objects.count() == 0
-
-
-def test_admin_send_test_failure_is_logged(admin_client, django_capture_on_commit_callbacks, monkeypatch, caplog):
-    """The test email goes out on a background thread, after the page has returned, so a
-    failure can only reach the server log."""
-    monkeypatch.setattr("apps.newsletter.admin.send_test", lambda campaign, email: "535 login refused")
-    c = ready_campaign()
-    run_action(admin_client, django_capture_on_commit_callbacks, "campaign", "send_test_to_me", [c.pk])
-    assert "535 login refused" in caplog.text
+def test_admin_has_no_send_a_test_action(admin_client):
+    ready_campaign()  # the action menu only shows when there is a campaign
+    page = admin_client.get("/admin/newsletter/campaign/").content.decode()
+    assert "send_campaigns" in page and "send_test_to_me" not in page and "Send a test email" not in page
 
 
 def test_admin_cancel_action(admin_client, django_capture_on_commit_callbacks):
@@ -381,3 +397,12 @@ def test_a_rejected_smtp_login_is_recorded_and_retried_later(make_subscriber, ad
     services.process_campaign(campaign.pk)
     campaign.refresh_from_db()
     assert campaign.status == Campaign.Status.SENT and sorted(flaky.SENT) == ["a@example.com", "b@example.com"]
+
+
+def test_campaign_message_id_is_on_the_sender_domain(make_subscriber, settings):
+    settings.DEFAULT_FROM_EMAIL = '"Express Tradecom" <news@expresstradecom.in>'
+    make_subscriber("a@example.com")
+    send_all(ready_campaign())
+    msg = mail.outbox[0].message()
+    assert msg["Message-ID"].endswith("@expresstradecom.in>")
+    assert msg["List-Unsubscribe-Post"] == "List-Unsubscribe=One-Click"

@@ -238,18 +238,10 @@ def test_admin_shows_why_a_confirmation_was_not_sent(admin_client, post, monkeyp
     assert "NOT SENT" in page and "Username and Password not accepted" in page
 
 
-def test_admin_can_resend_a_confirmation(admin_client, post, monkeypatch, django_capture_on_commit_callbacks):
-    with monkeypatch.context() as m:
-        m.setattr("apps.newsletter.services.send_email", lambda *a, **k: (_ for _ in ()).throw(OSError("down")))
-        subscribe(post)
-    assert mail.outbox == []
-    sub = Subscriber.objects.get()
-    with django_capture_on_commit_callbacks(execute=True):
-        res = admin_client.post("/admin/newsletter/subscriber/", {
-            "action": "resend_confirmation", "_selected_action": [sub.pk]}, follow=True)
-    assert b"Sending the confirmation email to 1 subscriber(s)" in res.content
-    sub.refresh_from_db()
-    assert sub.confirmation_sent_at and sub.last_error == "" and [m.to for m in mail.outbox] == [["asha@example.com"]]
+def test_admin_has_no_resend_confirmation_action(admin_client, make_subscriber):
+    make_subscriber("p@example.com", "pending")  # the action menu only shows when there is a subscriber
+    page = admin_client.get("/admin/newsletter/subscriber/").content.decode()
+    assert "export_active_csv" in page and "resend_confirmation" not in page and "Resend the confirmation" not in page
 
 
 def test_admin_shows_the_confirmation_link_on_the_website_url(admin_client, make_subscriber, settings):
@@ -272,14 +264,3 @@ def test_admin_shows_the_website_unsubscribe_link(admin_client, make_subscriber,
     assert link in listing
     assert f"/newsletter/unsubscribe/{gone.token}" not in listing  # already unsubscribed: shown as "-"
     assert link in admin_client.get(f"/admin/newsletter/subscriber/{sub.pk}/change/").content.decode()
-
-
-def test_viewers_cannot_use_the_resend_action(client, post, make_subscriber):
-    from django.contrib.auth import get_user_model
-
-    pending = make_subscriber("p@example.com", "pending")
-    get_user_model().objects.create_user("viewer", password="s3cret-pass-123", role="viewer")
-    client.login(username="viewer", password="s3cret-pass-123")
-    client.post("/admin/newsletter/subscriber/", {"action": "resend_confirmation", "_selected_action": [pending.pk]})
-    assert mail.outbox == []
-

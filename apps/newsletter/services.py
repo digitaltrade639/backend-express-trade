@@ -12,7 +12,7 @@ from django.utils import timezone
 from django.utils.html import linebreaks
 from django.utils.module_loading import import_string
 
-from apps.common.email import Email, clean_header, logo_url, send_email
+from apps.common.email import Email, clean_header, logo_url, message_id, send_email
 from apps.common.html import clean_html, html_to_text, looks_like_html
 from apps.content.models import SiteSetting
 
@@ -145,6 +145,22 @@ def _absolute_links(html):
     return re.sub(r'href="/(?!/)', f'href="{settings.FRONTEND_URL}/', html)
 
 
+def _product_card(campaign):
+    """The product shown under the message: main image (absolute URL, as emails need), name and
+    short description. None when the campaign has no product."""
+    product = campaign.product
+    if product is None or not campaign.product_url:
+        return None
+    image = product.images.order_by("pk").first()
+    image_url = ""
+    if image and image.image:
+        image_url = image.image.url
+        if not image_url.startswith(("http://", "https://")):
+            image_url = f"{settings.API_BASE_URL}{image_url}"
+    return {"name": product.name, "short_description": product.short_description.strip(),
+            "image_url": image_url, "url": campaign.product_url}
+
+
 def build_message(campaign, subscriber, *, test=False):
     """A multipart email: HTML (campaign body inside a simple layout) plus a plain-text version."""
     body_html = campaign.body if looks_like_html(campaign.body) else linebreaks(campaign.body)  # older plain-text bodies
@@ -153,11 +169,15 @@ def build_message(campaign, subscriber, *, test=False):
     body_html = _absolute_links(clean_html(body_html))
     address = SiteSetting.load().address.strip()
     unsubscribe = unsubscribe_page_url(subscriber)
+    product = _product_card(campaign)
     html = render_to_string("newsletter/email.html", {
         "body": body_html, "address": address, "unsubscribe_url": unsubscribe, "subject": campaign.subject,
-        "product_url": campaign.product_url,
+        "product": product,
         "logo_url": logo_url(), "website": settings.FRONTEND_URL, "website_label": settings.FRONTEND_URL.split("://", 1)[-1]})
-    text_footer = [f"\nView product: {campaign.product_url}"] if campaign.product_url else []
+    text_footer = []
+    if product:
+        text_footer += ["", product["name"]] + ([product["short_description"]] if product["short_description"] else [])
+        text_footer.append(f"View product: {product['url']}")
     text_footer += ["", "--", "You are receiving this because you subscribed to Express Tradecom product news."]
     if address:
         text_footer.append(" ".join(address.split()))
@@ -168,6 +188,7 @@ def build_message(campaign, subscriber, *, test=False):
         from_email=settings.DEFAULT_FROM_EMAIL,
         to=[subscriber.email],
         headers={
+            "Message-ID": message_id(),
             "List-Unsubscribe": f"<{unsubscribe_api_url(subscriber)}>",
             "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
         },
