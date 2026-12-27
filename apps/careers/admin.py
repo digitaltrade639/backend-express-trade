@@ -23,6 +23,9 @@ class JobOpeningAdmin(RichTextAdminMixin, admin.ModelAdmin):
 class CareerApplicationAdmin(DeliveryAdminMixin, admin.ModelAdmin):
     list_display = ("created_at", "name", "job_title", "email", "phone", "status", "resume_link", "email_state")
     search_fields = ("name", "email", "phone")
+    # No "Resend pending notification emails" here: failed career emails are retried by the
+    # `retry_failed_deliveries` cron job.
+    actions = ["mark_contacted", "mark_closed"]
 
     def get_readonly_fields(self, request, obj=None):
         return [f for f in super().get_readonly_fields(request, obj) if f != "resume"] + ["resume_link"]

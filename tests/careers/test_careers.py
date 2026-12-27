@@ -98,3 +98,10 @@ def test_resume_not_reachable_via_media_url(client, post, site_setting, pdf):
     post(URL, form(pdf))
     name = CareerApplication.objects.get().resume.name
     assert client.get(f"/media/{name}").status_code == 404
+
+
+def test_career_admin_has_no_resend_notifications_action(admin_client, post, site_setting, pdf):
+    post(URL, form(pdf))  # the action menu only shows when there is an application
+    page = admin_client.get("/admin/careers/careerapplication/").content.decode()
+    assert "mark_contacted" in page and "resend_notifications" not in page
+    assert "Resend pending notification emails" not in page
