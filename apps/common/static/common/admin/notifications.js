@@ -1,8 +1,11 @@
-/* Admin alerts: one alert sound for the whole admin, and the meeting notifications bell.
+/* Admin alerts: the alert sounds for the whole admin, and the notifications bell (meetings and
+ * new enquiries).
  *
  * window.ETAlerts (used by the bell and by the meeting desk, enquiries/desk.js):
  *   arm()        unlock sound; browsers only allow it after a click or key press on the page
- *   play(times)  the alert tone (common/admin/notify_tone.mp3), played `times` times in a row
+ *   play(times, sound)  an alert tone, played `times` times in a row. sound "meeting" (default,
+ *                common/admin/notify_tone.mp3) or "enquiry" (common/admin/enquiry_tone.mp3: three
+ *                quick rising notes, so staff can tell a new enquiry from a meeting by ear)
  *   claim(key)   true the first time a key is claimed in this browser (all tabs share it), so one
  *                meeting gives one sound and one notification even with several admin tabs open
  *   notify(...)  desktop notification; shown by the operating system, so it also appears when the
@@ -18,23 +21,29 @@
   // The tone is decoded into Web Audio (not an <audio> element): it then follows the same unlock
   // rules as before and keeps playing reliably in a background tab.
   var script = document.currentScript;
-  var TONE_URL = script && script.dataset.tone;
+  var TONE_URLS = { meeting: script && script.dataset.tone, enquiry: script && script.dataset.toneEnquiry };
   var GAP_S = 0.25;               // silence between repeats of the tone
   var ctx = null;
-  var toneBuffer = null;          // decoded notify_tone.mp3
-  var toneLoading = null;         // promise while it is being fetched and decoded
+  var toneBuffers = {};           // decoded tones by sound name
+  var toneLoading = null;         // promise while they are being fetched and decoded
   var PREF_KEY = "etAlertsOn";
 
-  function loadTone() {
-    if (toneBuffer || toneLoading || !ctx || !TONE_URL) { return toneLoading || Promise.resolve(); }
-    toneLoading = fetch(TONE_URL, { credentials: "same-origin" })
+  function loadOne(name) {
+    if (toneBuffers[name] || !TONE_URLS[name]) { return Promise.resolve(); }
+    return fetch(TONE_URLS[name], { credentials: "same-origin" })
       .then(function (r) { if (!r.ok) { throw new Error("tone " + r.status); } return r.arrayBuffer(); })
       .then(function (bytes) {
         // Safari only has the callback form of decodeAudioData
         return new Promise(function (ok, fail) { ctx.decodeAudioData(bytes, ok, fail); });
       })
-      .then(function (buffer) { toneBuffer = buffer; })
-      .catch(function () { toneBuffer = null; })   // fall back to the built-in chime below
+      .then(function (buffer) { toneBuffers[name] = buffer; })
+      .catch(function () { /* fall back to the built-in chime below */ });
+  }
+
+  function loadTone() {
+    if (toneLoading || !ctx) { return toneLoading || Promise.resolve(); }
+    if (toneBuffers.meeting && (toneBuffers.enquiry || !TONE_URLS.enquiry)) { return Promise.resolve(); }
+    toneLoading = Promise.all([loadOne("meeting"), loadOne("enquiry")])
       .then(function () { toneLoading = null; });
     return toneLoading;
   }
@@ -51,7 +60,8 @@
 
   function soundReady() { return !!ctx && ctx.state === "running"; }
 
-  // Fallback only, if notify_tone.mp3 cannot be loaded: a two-note chime (E5 then A5).
+  // Fallback only, if a tone file cannot be loaded: a two-note chime (E5 then A5) for meetings,
+  // three quick rising notes (C6 E6 G6) for enquiries.
   function tone(start, freq, length, out) {
     [[freq, "sine", 0.55], [freq * 2, "triangle", 0.18]].forEach(function (layer) {
       var osc = ctx.createOscillator();
@@ -69,24 +79,30 @@
     });
   }
 
-  var pending = 0;   // chimes the browser would not play yet (no click on this page so far)
+  var pending = {};  // chimes by sound the browser would not play yet (no click on this page so far)
+  var nextFree = 0;  // when the tone playing now ends, so a second sound waits for the first
 
-  function play(times) {
+  function keep(sound, times) { pending[sound] = Math.max(pending[sound] || 0, times); }
+
+  function play(times, sound) {
     times = times || 1;
+    sound = sound === "enquiry" ? "enquiry" : "meeting";
     if (!ctx) { arm(); }          // allowed straight away if the browser already trusts this site
-    if (!ctx) { pending = Math.max(pending, times); return; }
+    if (!ctx) { keep(sound, times); return; }
     var go = function () {
       (toneLoading || loadTone()).then(function () {
-        var t = ctx.currentTime + 0.05;
+        var t = Math.max(ctx.currentTime + 0.05, nextFree);
         var i;
-        if (toneBuffer) {
+        var buffer = toneBuffers[sound];
+        if (buffer) {
           for (i = 0; i < times; i++) {
             var src = ctx.createBufferSource();
-            src.buffer = toneBuffer;
+            src.buffer = buffer;
             src.connect(ctx.destination);
             src.start(t);
-            t += toneBuffer.duration + GAP_S;
+            t += buffer.duration + GAP_S;
           }
+          nextFree = t;
           return;
         }
         var out = ctx.createDynamicsCompressor();
@@ -94,26 +110,34 @@
         out.ratio.value = 4;
         out.connect(ctx.destination);
         for (i = 0; i < times; i++) {
-          tone(t, 659.25, 0.42, out);         // E5
-          tone(t + 0.2, 880, 0.6, out);       // A5
+          if (sound === "enquiry") {
+            tone(t, 1046.5, 0.3, out);          // C6
+            tone(t + 0.13, 1318.5, 0.3, out);   // E6
+            tone(t + 0.26, 1568, 0.5, out);     // G6
+          } else {
+            tone(t, 659.25, 0.42, out);         // E5
+            tone(t + 0.2, 880, 0.6, out);       // A5
+          }
           t += 1.0;
         }
+        nextFree = t;
       });
     };
     if (ctx.state === "running") { go(); return; }
     ctx.resume().then(function () {
-      if (ctx.state === "running") { go(); } else { pending = Math.max(pending, times); }
-    }, function () { pending = Math.max(pending, times); });
+      if (ctx.state === "running") { go(); } else { keep(sound, times); }
+    }, function () { keep(sound, times); });
     // Some browsers neither run nor reject until a click: keep the chime for the first click.
-    setTimeout(function () { if (ctx.state !== "running") { pending = Math.max(pending, times); } }, 300);
+    setTimeout(function () { if (ctx.state !== "running") { keep(sound, times); } }, 300);
   }
 
-  // Play a chime that arrived before the first click on this page (the meeting is announced once only).
+  // Play chimes that arrived before the first click on this page (each item is announced once only).
   function playPending() {
-    if (!pending || !ctx || ctx.state !== "running") { return; }
-    var times = pending;
-    pending = 0;
-    play(times);
+    if (!ctx || ctx.state !== "running") { return; }
+    var waiting = pending;
+    pending = {};
+    if (waiting.meeting) { play(waiting.meeting, "meeting"); }
+    if (waiting.enquiry) { play(waiting.enquiry, "enquiry"); }
   }
 
   // ---------------------------------------------------------------- once per meeting, across tabs
@@ -214,7 +238,7 @@
     var denied = ("Notification" in window) && Notification.permission === "denied";
     var parts = [];
     if (!on) {
-      parts.push("Alerts are off. Turn them on to hear a sound and get a desktop notification for every new meeting request, even when the browser is minimised.");
+      parts.push("Alerts are off. Turn them on to hear a sound and get a desktop notification for every new meeting request and enquiry, even when the browser is minimised. Enquiries have their own sound.");
     } else {
       parts.push(desktop ? "Desktop notifications: on." : (denied ? "Desktop notifications are blocked in this browser's site settings." : "Desktop notifications: not allowed yet."));
       parts.push(sound ? "Sound: on." : "Sound: click anywhere on the page once to switch it on (browsers require a click).");
@@ -233,8 +257,8 @@
     refreshAlerts();
   });
 
-  testBtn.addEventListener("click", function () {
-    arm().then(function () { play(2); refreshAlerts(); });
+  testBtn.addEventListener("click", function () {   // the meeting sound, then the enquiry sound
+    arm().then(function () { play(1, "meeting"); play(1, "enquiry"); refreshAlerts(); });
   });
 
   function setOpen(open) {
@@ -251,7 +275,7 @@
     var count = data.count || 0;
     badge.hidden = count === 0;
     badge.textContent = count > 99 ? "99+" : String(count);
-    label.textContent = count ? count + " meeting request" + (count > 1 ? "s" : "") + " need attention" : "Meeting notifications";
+    label.textContent = count ? count + " item" + (count > 1 ? "s" : "") + " need attention" : "Notifications";
     bell.classList.toggle("et-bell--hot", count > 0);
 
     listEl.textContent = "";
@@ -261,7 +285,10 @@
       a.href = item.url;
       var top = el("div", "et-bell-row");
       // Live requests are tagged "New" until someone pastes the Meet link; then the tag goes.
-      if (item.kind === "scheduled") {
+      var isEnquiry = item.kind === "enquiry" || item.kind === "contact";
+      if (isEnquiry) {
+        top.appendChild(el("span", "et-bell-kind et-bell-kind--enquiry", item.kind === "contact" ? "Contact" : "Enquiry"));
+      } else if (item.kind === "scheduled") {
         top.appendChild(el("span", "et-bell-kind et-bell-kind--scheduled", "Scheduled"));
       } else if (!item.has_link) {
         top.appendChild(el("span", "et-bell-kind et-bell-kind--new", "New"));
@@ -272,7 +299,11 @@
       var info = [];
       if (item.product) { info.push(item.product); }
       if (item.kind === "scheduled" && item.preferred_at) { info.push("wants " + when(item.preferred_at)); }
-      if (item.needs_action) {
+      if (isEnquiry) {
+        if (item.contact_by) { info.push("by " + item.contact_by.toLowerCase()); }
+        if (item.preferred_at) { info.push("call back " + when(item.preferred_at)); }
+        info.push(item.kind === "contact" ? "New message" : "New enquiry");
+      } else if (item.needs_action) {
         info.push(item.kind === "live" ? "Visitor waiting for a link" : "To confirm");
       } else if (item.kind === "live" && item.has_link) {
         info.push("Link sent" + (item.handled_by ? " by " + item.handled_by : ""));
@@ -286,19 +317,29 @@
     emptyEl.hidden = data.items.length > 0;
     statusEl.textContent = "Updated " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
-    // Announce each meeting that needs someone, once, in whichever admin tab sees it first.
+    // Announce each item that needs someone, once, in whichever admin tab sees it first.
+    // Meetings keep their tone; enquiries and contact messages have their own (see play()).
     if (!alertsOn()) { return; }
     var fresh = data.items.filter(function (item) {
-      return item.needs_action && Date.now() - Date.parse(item.created_at) < ANNOUNCE_WINDOW_MS && claim("meet-" + item.id);
+      var key = item.kind === "enquiry" ? "enq-" + item.id : item.kind === "contact" ? "contact-" + item.id : "meet-" + item.id;
+      item.alertKey = key;
+      return item.needs_action && Date.now() - Date.parse(item.created_at) < ANNOUNCE_WINDOW_MS && claim(key);
     });
     if (!fresh.length) { return; }
-    var urgent = fresh.some(function (i) { return i.kind === "live"; });
-    play(urgent ? 3 : 2);
-    fresh.forEach(function (item) {
+    var meetings = fresh.filter(function (i) { return i.kind === "live" || i.kind === "scheduled"; });
+    var enquiries = fresh.filter(function (i) { return i.kind === "enquiry" || i.kind === "contact"; });
+    if (meetings.length) { play(meetings.some(function (i) { return i.kind === "live"; }) ? 3 : 2, "meeting"); }
+    if (enquiries.length) { play(2, "enquiry"); }
+    meetings.forEach(function (item) {
       notify(item.kind === "live" ? "Visitor waiting for a Google Meet link" : "New scheduled meeting request",
              item.name + (item.product ? " · " + item.product : "") +
                (item.kind === "scheduled" && item.preferred_at ? " · " + when(item.preferred_at) : ""),
              "meet-" + item.id, item.url, item.kind === "live");   // click opens the meeting request's page
+    });
+    enquiries.forEach(function (item) {
+      notify(item.kind === "contact" ? "New contact message" : "New product enquiry",
+             item.name + (item.product ? " · " + item.product : "") + (item.contact_by ? " · " + item.contact_by : ""),
+             item.alertKey, item.url, false);   // click opens the enquiry's page
     });
   }
 

@@ -132,8 +132,7 @@ def test_the_spam_trap_answers_exactly_like_a_real_submission(client, world):
 
 def test_invalid_fields_are_listed_under_errors(client, world):
     body = assert_error(post_json(client, "/api/v1/enquiries/contact/", {"name": "", "email": "bad"}), 400,
-                        errors={"name": ["This field may not be blank."], "email": ["Enter a valid email address."],
-                                "message": ["This field is required."]})
+                        errors={"name": ["This field may not be blank."], "email": ["Enter a valid email address."]})
     assert body["message"] == VALIDATION_MESSAGE
 
 

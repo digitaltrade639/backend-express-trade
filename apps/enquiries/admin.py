@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.conf import settings
 from django.contrib import admin, messages
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied, ValidationError
@@ -70,7 +72,7 @@ class DeliveryAdminMixin:
 @admin.register(ProductEnquiry)
 class ProductEnquiryAdmin(DeliveryAdminMixin, admin.ModelAdmin):
     list_display = ("created_at", "name", "product_name", "phone", "preferred_contact",
-                    "visitor_type", "status", "meeting_state", "email_state")
+                    "visitor_type", "location", "sqft", "status", "meeting_state", "email_state")
     list_select_related = ("meeting",)
 
     @admin.display(description="Meeting")
@@ -287,8 +289,40 @@ class MeetingRequestAdmin(DeliveryAdminMixin, admin.ModelAdmin):
                 "release_url": link_url.replace("/link/", "/release/"),
                 "complete_url": link_url.replace("/link/", "/complete/")}
 
+    ENQUIRY_NOTIFY_DAYS = 7   # new enquiries older than this drop out of the bell (still in their lists)
+    ENQUIRY_NOTIFY_LIMIT = 20
+
+    def _enquiry_items(self, request, now):
+        """New product enquiries (call / email) and contact messages, for staff who may see them.
+        A Google Meet enquiry is left out: its meeting request is already in the bell. Each one
+        needs someone until it is marked contacted or closed."""
+        since = now - timedelta(days=self.ENQUIRY_NOTIFY_DAYS)
+        items = []
+        if request.user.has_perm("enquiries.view_productenquiry"):
+            for e in (ProductEnquiry.objects.filter(status=ProductEnquiry.Status.NEW, meeting__isnull=True,
+                                                    created_at__gte=since)[:self.ENQUIRY_NOTIFY_LIMIT]):
+                items.append({
+                    "id": e.pk, "kind": "enquiry", "name": e.name, "product": e.product_name,
+                    "contact_by": e.get_preferred_contact_display(),
+                    "preferred_at": e.callback_at.isoformat() if e.callback_at else None,
+                    "url": reverse("admin:enquiries_productenquiry_change", args=[e.pk]),
+                    "created_at": e.created_at.isoformat(),
+                })
+        if request.user.has_perm("enquiries.view_contactenquiry"):
+            for e in ContactEnquiry.objects.filter(status=ContactEnquiry.Status.NEW,
+                                                   created_at__gte=since)[:self.ENQUIRY_NOTIFY_LIMIT]:
+                items.append({
+                    "id": e.pk, "kind": "contact", "name": e.name, "product": "", "contact_by": "",
+                    "preferred_at": None, "url": reverse("admin:enquiries_contactenquiry_change", args=[e.pk]),
+                    "created_at": e.created_at.isoformat(),
+                })
+        for item in items:
+            item.update({"status": "New", "needs_action": True, "has_link": False, "handled_by": ""})
+        return items
+
     def notifications_data(self, request):
-        """JSON for the bell in the admin header (every page): open live and scheduled meetings.
+        """JSON for the bell in the admin header (every page): open live and scheduled meetings,
+        and new enquiries (see _enquiry_items).
         `needs_action` marks what someone must do now: a live visitor nobody is handling and who
         has no link yet, or a scheduled request nobody has confirmed. Only what the bell shows is
         sent (no phone numbers, emails or messages)."""
@@ -316,6 +350,7 @@ class MeetingRequestAdmin(DeliveryAdminMixin, admin.ModelAdmin):
                     "preferred_at": m.preferred_at.isoformat() if m.preferred_at else None,
                     "url": reverse("admin:enquiries_meetingrequest_change", args=[m.pk]),
                 })
+        items += self._enquiry_items(request, now)
         items.sort(key=lambda i: i["created_at"], reverse=True)
         return JsonResponse({
             "server_time": now.isoformat(),

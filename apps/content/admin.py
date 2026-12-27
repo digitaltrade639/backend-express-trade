@@ -1,12 +1,12 @@
 from django.contrib import admin
 
-from apps.common.admin import REMOVABLE_FILES, RichTextAdminMixin
+from apps.common.admin import REMOVABLE_FILES, CharLimitAdminMixin, RichTextAdminMixin
 
 from .models import Banner, Page, SiteSetting
 
 
 @admin.register(Banner)
-class BannerAdmin(admin.ModelAdmin):
+class BannerAdmin(CharLimitAdminMixin, admin.ModelAdmin):
     formfield_overrides = REMOVABLE_FILES
     list_display = ("title", "order", "is_active", "is_ambiance")
     list_editable = ("order", "is_active", "is_ambiance")

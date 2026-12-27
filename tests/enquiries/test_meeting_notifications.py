@@ -145,3 +145,59 @@ def test_clicking_a_notification_opens_the_meeting_request_page():
     desk_js = open(finders.find("enquiries/desk.js")).read()
     assert '"meet-" + item.id, item.url,' in bell_js and "data.desk_url" not in bell_js
     assert "window.location.href = item.admin_url" in desk_js
+
+
+# ---- new enquiries in the bell ------------------------------------------------------------
+
+def make_enquiry(name="Ravi", **kw):
+    from apps.catalog.models import Category, Product
+    from apps.enquiries.models import ProductEnquiry
+
+    product = Product.objects.first() or Product.objects.create(
+        name="Usha Fan", category=Category.objects.create(name="Fans"), is_active=True)
+    return ProductEnquiry.objects.create(product=product, product_name=product.name, name=name,
+                                         email="r@example.com", phone="9876543212", **kw)
+
+
+def test_new_enquiries_and_contact_messages_are_in_the_bell(admin_client):
+    from apps.enquiries.models import ContactEnquiry
+
+    enquiry = make_enquiry("Call Me", preferred_contact="call", message="Need 50 pcs")
+    make_enquiry("Contacted", status="contacted")                                   # handled: not shown
+    old = make_enquiry("Old")
+    type(old).objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(days=8))  # too old
+    contact = ContactEnquiry.objects.create(name="Asha", email="a@example.com", phone="9876543213", message="Hi")
+
+    data = admin_client.get(url()).json()
+    items = by_name(data)
+    assert set(items) == {"Call Me", "Asha"} and data["count"] == 2
+    assert items["Call Me"]["kind"] == "enquiry" and items["Call Me"]["product"] == "Usha Fan"
+    assert items["Call Me"]["contact_by"] == "Call" and items["Call Me"]["needs_action"]
+    assert items["Call Me"]["url"] == reverse("admin:enquiries_productenquiry_change", args=[enquiry.pk])
+    assert items["Asha"]["kind"] == "contact"
+    assert items["Asha"]["url"] == reverse("admin:enquiries_contactenquiry_change", args=[contact.pk])
+    body = admin_client.get(url()).content.decode()
+    assert "9876543212" not in body and "r@example.com" not in body and "Need 50 pcs" not in body  # no contact details
+
+    enquiry.status = "contacted"
+    enquiry.save()
+    assert set(by_name(admin_client.get(url()).json())) == {"Asha"}  # marked contacted: gone from the bell
+
+
+def test_a_google_meet_enquiry_is_shown_once_as_its_meeting(admin_client):
+    meeting = live("Meet Me")
+    make_enquiry("Meet Me", preferred_contact="google_meet", meeting=meeting)
+    items = admin_client.get(url()).json()["items"]
+    assert [(i["name"], i["kind"]) for i in items] == [("Meet Me", "live")]
+
+
+def test_enquiries_have_their_own_tone(admin_client):
+    with open(finders.find("common/admin/enquiry_tone.mp3"), "rb") as f:
+        head = f.read(3)
+    assert head[:2] in (b"\xff\xfb", b"\xff\xf3", b"\xff\xf2") or head == b"ID3"  # an MP3 file
+    assert open(finders.find("common/admin/enquiry_tone.mp3"), "rb").read() != \
+        open(finders.find("common/admin/notify_tone.mp3"), "rb").read()
+    html = admin_client.get(reverse("admin:index")).content.decode()
+    assert 'data-tone-enquiry="/static/common/admin/enquiry_tone.mp3?v=' in html
+    js = open(finders.find("common/admin/notifications.js")).read()
+    assert 'play(2, "enquiry")' in js and '"enq-" + item.id' in js

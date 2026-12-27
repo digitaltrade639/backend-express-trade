@@ -10,7 +10,7 @@ import mimetypes
 from django.conf import settings
 from django.utils import timezone
 
-from apps.common.email import SITE, Email, send_email
+from apps.common.email import GREEN, SITE, Email, send_email
 from apps.content.models import SiteSetting
 
 from .models import ContactEnquiry, MeetingRequest, ProductEnquiry
@@ -223,7 +223,7 @@ def deliver_meet_link(pk):
         badge="Meeting link", heading="Your Google Meet link is ready", greeting=f"Hello {obj.name},",
         intro=[f"Your Google Meet with {SITE} is ready. Use the button below to join."],
         details=[("Scheduled time", _when(obj.preferred_at))],
-        button=("Join Google Meet", obj.meet_link),
+        button=("Join Meeting", obj.meet_link), button_color=GREEN,
         outro=["Open the link at the meeting time to join. No sign-up is needed."],
         footer_note=VISITOR_FOOTER,
     )

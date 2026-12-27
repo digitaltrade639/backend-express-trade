@@ -1,4 +1,4 @@
-from django.core.validators import RegexValidator
+from django.core.validators import MaxLengthValidator, RegexValidator
 from django.db import models
 
 from apps.common.html import clean_html
@@ -20,13 +20,20 @@ class OptimisedImageMixin:
         super().save(*args, **kwargs)
 
 
+BANNER_TEXT_MAX = 50  # banner title and subtitle
+
+
 class Banner(OptimisedImageMixin, TimeStampedModel):
     """Homepage hero carousel slide (PRD: about 4-5 images)."""
 
     image_fields = (("image_desktop", 2560), ("image_mobile", 1200))  # 2560: keeps a 2560×1440 banner sharp
 
-    title = models.CharField(max_length=120)
-    subtitle = models.CharField(max_length=250, blank=True)
+    # Limits like category names (BANNER_TEXT_MAX). The columns stay wider so banners saved before
+    # the limit still load; they must be shortened the next time they are edited.
+    title = models.CharField(max_length=120, validators=[MaxLengthValidator(BANNER_TEXT_MAX)],
+                             help_text=f"At most {BANNER_TEXT_MAX} characters.")
+    subtitle = models.CharField(max_length=250, blank=True, validators=[MaxLengthValidator(BANNER_TEXT_MAX)],
+                                help_text=f"At most {BANNER_TEXT_MAX} characters.")
     image_desktop = models.ImageField(upload_to="banners/", validators=[BANNER_RATIO], help_text=BANNER_RATIO.help_text)
     image_mobile = models.ImageField(upload_to="banners/", blank=True)
     alt = models.CharField(max_length=200, blank=True)

@@ -184,6 +184,16 @@ def test_resend_link_action(admin_client, django_capture_on_commit_callbacks, si
         "action": "resend_meet_link", "_selected_action": [with_link.pk, no_link.pk]})
     assert res.status_code == 302
     assert [m.to for m in mail.outbox] == [["kiran@example.com"]]
+    html = mail.outbox[0].alternatives[0][0]
+    assert f'background:#1e8e3e;border-radius:6px;">\n        <a href="{LINK}"' in html  # green button
+    assert ">Join Meeting</a>" in html and "Join Google Meet" not in html
+    assert f"Join Meeting: {LINK}" in mail.outbox[0].body
+
+
+def test_other_email_buttons_stay_red():
+    from apps.common.email import Email
+
+    assert "background:#e10613;border-radius:6px;" in Email("S", "H", button=("Open", "https://x.example")).html()
 
 
 def test_meeting_admin_cannot_add(admin_client):

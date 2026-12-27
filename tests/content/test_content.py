@@ -107,3 +107,25 @@ def test_reading_site_settings_never_writes(client, django_assert_max_num_querie
     with django_assert_max_num_queries(1):
         assert client.get("/api/v1/site-settings/").status_code == 200
     assert SiteSetting.objects.count() == 0  # a public GET must not create rows
+
+
+def test_banner_title_and_subtitle_are_limited_to_50(admin_client, settings, tmp_path):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from tests.helpers import png_bytes
+
+    settings.MEDIA_ROOT = tmp_path
+    page = admin_client.get("/admin/content/banner/add/").content.decode()
+    assert page.count('data-char-limit="50"') == 2 and page.count("At most 50 characters.") == 2
+    assert "common/admin/char_limit.js" in page
+
+    def form(**kw):
+        image = SimpleUploadedFile("b.png", png_bytes((1280, 720)), content_type="image/png")
+        return {"title": "Summer sale", "subtitle": "", "image_desktop": image, "order": "0", "is_active": "on", **kw}
+
+    for field in ("title", "subtitle"):
+        res = admin_client.post("/admin/content/banner/add/", form(**{field: "x" * 51}))
+        assert res.status_code == 200 and "at most 50 characters" in res.content.decode(), field
+    assert not Banner.objects.exists()
+    assert admin_client.post("/admin/content/banner/add/", form(title="T" * 50, subtitle="S" * 50)).status_code == 302
+    assert Banner.objects.get().subtitle == "S" * 50

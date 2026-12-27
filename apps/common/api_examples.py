@@ -409,11 +409,7 @@ EXAMPLES = {'GET /api/v1/categories/': {'200': {'categories': {'summary': 'Top-l
                                                                                         'email': ['Enter a '
                                                                                                   'valid '
                                                                                                   'email '
-                                                                                                  'address.'],
-                                                                                        'message': ['This '
-                                                                                                    'field '
-                                                                                                    'is '
-                                                                                                    'required.']}}}},
+                                                                                                  'address.']}}}},
                                      '429': {'throttled': {'summary': 'Too many submissions',
                                                            'value': {'status': 'error',
                                                                      'message': 'Request was throttled. '

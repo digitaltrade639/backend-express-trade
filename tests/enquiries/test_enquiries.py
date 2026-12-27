@@ -50,6 +50,15 @@ def test_product_enquiry_location_and_sqft(post, product, site_setting):
     assert send(post, PRODUCT_URL, product_payload(product)).status_code == 201  # both optional
 
 
+def test_admin_enquiry_list_and_page_show_location_and_sqft(admin_client, post, product, site_setting):
+    send(post, PRODUCT_URL, product_payload(product, location="Ranchi, Jharkhand", sqft="1200 sq ft"))
+    listing = admin_client.get("/admin/enquiries/productenquiry/").content.decode()
+    assert "Location" in listing and "Area (sq ft)" in listing
+    assert "Ranchi, Jharkhand" in listing and "1200 sq ft" in listing
+    page = admin_client.get(f"/admin/enquiries/productenquiry/{ProductEnquiry.objects.get().pk}/change/").content.decode()
+    assert "Ranchi, Jharkhand" in page and "1200 sq ft" in page
+
+
 def test_product_enquiry_validation(post, product, site_setting):
     bad_cases = [
         {"product": "nope"},
@@ -87,8 +96,12 @@ def test_contact_enquiry(post, site_setting):
     assert len(mail.outbox) == 2
 
 
-def test_contact_requires_message(post, site_setting):
-    assert send(post, CONTACT_URL, {"name": "Ravi", "email": "r@example.com"}).status_code == 400
+def test_contact_message_is_optional(post, site_setting):
+    assert send(post, CONTACT_URL, {"name": "Ravi", "email": "r@example.com"}).status_code == 201
+    assert send(post, CONTACT_URL, {"name": "Asha", "email": "a@example.com", "message": ""}).status_code == 201
+    assert list(ContactEnquiry.objects.values_list("message", flat=True)) == ["", ""]
+    assert len(mail.outbox) == 4  # team alert and visitor confirmation for each
+    assert send(post, CONTACT_URL, {"name": "A", "email": "b@example.com", "message": "x" * 2001}).status_code == 400
 
 
 def test_honeypot_fakes_success_and_saves_nothing(post, site_setting):

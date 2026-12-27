@@ -667,6 +667,7 @@ h2.et-section-title {
 }
 .et-bell-kind--new { background: var(--et-red); color: #fff; }
 .et-bell-kind--scheduled { background: var(--et-dark); color: #fff; }
+.et-bell-kind--enquiry { background: #1e6fd9; color: #fff; }
 .et-bell-info { margin-top: 3px; font-size: 0.75rem; color: var(--et-muted); }
 .et-bell-item--new .et-bell-info { color: var(--et-red-dark); font-weight: 600; }
 .et-bell-empty { margin: 0; padding: 18px 16px; color: var(--et-muted); font-size: 0.8125rem; }

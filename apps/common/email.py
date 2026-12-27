@@ -15,6 +15,8 @@ from django.templatetags.static import static
 
 logger = logging.getLogger(__name__)
 
+GREEN = "#1e8e3e"  # the "Join Meeting" button
+
 SITE = "Express Tradecom"
 
 
@@ -73,6 +75,7 @@ class Email:
     message: str | None = None                    # the visitor's own words, shown quoted
     message_label: str = "Message"
     button: tuple | None = None                   # (label, url)
+    button_color: str = "#e10613"                 # brand red; GREEN for "Join Meeting"
     outro: list = field(default_factory=list)     # paragraphs after the button
     badge: str = ""                               # small label above the heading, e.g. "New enquiry"
     urgent: bool = False                          # red badge and alert instead of neutral ones

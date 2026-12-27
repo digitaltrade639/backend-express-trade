@@ -78,7 +78,7 @@ class ContactEnquiry(DeliveryTrackedModel):
     name = models.CharField(max_length=120)
     email = models.EmailField()
     phone = models.CharField(max_length=20, blank=True, validators=[phone_validator])
-    message = models.TextField(max_length=2000)
+    message = models.TextField(blank=True, max_length=2000, help_text='"How can we help?" (optional)')
 
     class Meta(DeliveryTrackedModel.Meta):
         verbose_name_plural = "contact enquiries"
