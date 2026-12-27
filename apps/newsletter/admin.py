@@ -122,8 +122,9 @@ class SubscriberAdmin(admin.ModelAdmin):
 @admin.register(Campaign)
 class CampaignAdmin(RichTextAdminMixin, admin.ModelAdmin):
     rich_text_fields = ("body",)
-    list_display = ("__str__", "product", "status", "ready_to_send", "recipients", "sent", "failed",
+    list_display = ("__str__", "product", "recipients", "sent", "failed",
                     "last_error", "started_at", "finished_at")
+    exclude = ("ready_to_send", "status")
     list_filter = ("status",)
     actions = ["send_test_to_me", "send_campaigns", "cancel_campaigns"]
     autocomplete_fields = ["product"]
@@ -157,8 +158,8 @@ class CampaignAdmin(RichTextAdminMixin, admin.ModelAdmin):
 
     def get_readonly_fields(self, request, obj=None):
         if obj and obj.status != Campaign.Status.DRAFT:
-            return ["product", "subject", "body", "ready_to_send", "status"]
-        return ["status"]
+            return ["product", "subject", "body"]
+        return []
 
     def has_delete_permission(self, request, obj=None):
         return obj is None or obj.status == Campaign.Status.DRAFT

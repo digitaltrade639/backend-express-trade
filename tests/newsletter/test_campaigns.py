@@ -226,7 +226,7 @@ def test_sent_campaign_fields_are_read_only(admin_client):
     from django.contrib import admin as dj_admin
 
     ma = dj_admin.site._registry[Campaign]
-    assert {"subject", "body", "product", "ready_to_send"} <= set(ma.get_readonly_fields(None, c))
+    assert {"subject", "body", "product"} <= set(ma.get_readonly_fields(None, c))
     assert not ma.has_delete_permission(None, c)
 
 

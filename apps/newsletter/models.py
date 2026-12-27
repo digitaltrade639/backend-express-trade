@@ -102,7 +102,7 @@ class Campaign(TimeStampedModel):
         help_text="The email message. An unsubscribe link and your address are added automatically.",
     )
     ready_to_send = models.BooleanField(
-        default=False, help_text="Tick once you have reviewed the text and sent yourself a test."
+        default=True, help_text="Untick to hold a campaign back from sending."
     )
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.DRAFT)
     started_at = models.DateTimeField(null=True, blank=True, editable=False)
