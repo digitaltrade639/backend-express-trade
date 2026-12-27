@@ -116,7 +116,7 @@ def log_blocked_meeting(reason, request, meeting_type):
 # ---- creating meetings -------------------------------------------------------------------------
 
 def create_meeting(*, meeting_type, name, email, phone, visitor_type="", message="", preferred_at=None,
-                   live=False, already_notified=False):
+                   live=False, already_notified=False, location="", sqft=""):
     """Create a MeetingRequest.
 
     live: the visitor is watching for the link, so it gets a public token (status polling).
@@ -126,7 +126,7 @@ def create_meeting(*, meeting_type, name, email, phone, visitor_type="", message
     now = timezone.now()
     return MeetingRequest.objects.create(
         meeting_type=meeting_type, name=name, email=email, phone=phone, visitor_type=visitor_type,
-        message=message[:2000], preferred_at=preferred_at,
+        message=message[:2000], preferred_at=preferred_at, location=location[:250], sqft=sqft[:250],
         public_token=new_public_token() if live else None,
         team_notified_at=now if already_notified else None,
         visitor_confirmed_at=now if already_notified else None,

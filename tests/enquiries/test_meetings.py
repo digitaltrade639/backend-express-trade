@@ -254,3 +254,27 @@ def test_detail_page_shows_the_visitor_first(admin_client, site_setting):
     shown = {n for _, names in MeetingRequestAdmin.detail_sections for n in names}
     assert not {"notes", "meet_link", "public_token"} & shown
     assert {f.name for f in MeetingRequest._meta.fields} - shown == {"id", "notes", "meet_link", "public_token"}
+
+
+def test_meeting_requests_take_location_and_sqft(post, admin_client, site_setting):
+    for url, extra in ((SCHEDULED, {"preferred_at": future()}), (INSTANT, {})):
+        mail.outbox.clear()
+        res = send(post, url, base(location="Ranchi, Jharkhand", sqft="1200 sq ft", **extra))
+        assert res.status_code == 201, url
+        assert "Ranchi, Jharkhand" in mail.outbox[0].body and "1200 sq ft" in mail.outbox[0].body  # team alert
+    assert set(MeetingRequest.objects.values_list("location", "sqft")) == {("Ranchi, Jharkhand", "1200 sq ft")}
+    assert send(post, INSTANT, base(location="x" * 251)).status_code == 400
+    listing = admin_client.get("/admin/enquiries/meetingrequest/").content.decode()
+    assert "Area (sq ft)" in listing and "Ranchi, Jharkhand" in listing and "1200 sq ft" in listing
+    page = admin_client.get(f"/admin/enquiries/meetingrequest/{MeetingRequest.objects.first().pk}/change/")
+    assert "Ranchi, Jharkhand" in page.content.decode() and "1200 sq ft" in page.content.decode()
+
+
+def test_a_google_meet_product_enquiry_copies_location_and_sqft_to_its_meeting(post, site_setting):
+    from apps.catalog.models import Category, Product
+
+    product = Product.objects.create(name="Fan", category=Category.objects.create(name="Fans"), is_active=True)
+    res = send(post, "/api/v1/enquiries/product/", base(product=product.slug, preferred_contact="google_meet",
+                                                         location="Pune", sqft="900"))
+    assert res.status_code == 201
+    assert MeetingRequest.objects.values_list("location", "sqft").get() == ("Pune", "900")

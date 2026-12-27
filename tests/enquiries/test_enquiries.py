@@ -96,6 +96,19 @@ def test_contact_enquiry(post, site_setting):
     assert len(mail.outbox) == 2
 
 
+def test_contact_form_takes_location_and_sqft(post, admin_client, site_setting):
+    payload = {"name": "Ravi", "email": "r@example.com", "location": "Ranchi, Jharkhand", "sqft": "1200 sq ft"}
+    assert send(post, CONTACT_URL, payload).status_code == 201
+    enquiry = ContactEnquiry.objects.get()
+    assert (enquiry.location, enquiry.sqft) == ("Ranchi, Jharkhand", "1200 sq ft")
+    assert "Ranchi, Jharkhand" in mail.outbox[0].body and "1200 sq ft" in mail.outbox[0].body  # team alert
+    assert send(post, CONTACT_URL, {**payload, "sqft": "1" * 251}).status_code == 400
+    listing = admin_client.get("/admin/enquiries/contactenquiry/").content.decode()
+    assert "Area (sq ft)" in listing and "Ranchi, Jharkhand" in listing and "1200 sq ft" in listing
+    page = admin_client.get(f"/admin/enquiries/contactenquiry/{enquiry.pk}/change/").content.decode()
+    assert "Ranchi, Jharkhand" in page and "1200 sq ft" in page
+
+
 def test_contact_message_is_optional(post, site_setting):
     assert send(post, CONTACT_URL, {"name": "Ravi", "email": "r@example.com"}).status_code == 201
     assert send(post, CONTACT_URL, {"name": "Asha", "email": "a@example.com", "message": ""}).status_code == 201

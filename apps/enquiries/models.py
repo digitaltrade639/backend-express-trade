@@ -40,6 +40,15 @@ class DeliveryTrackedModel(TimeStampedModel):
         return bool(self.team_notified_at and self.visitor_confirmed_at)
 
 
+def location_field():
+    """Optional on every enquiry form: product enquiry, contact form and meeting requests."""
+    return models.CharField(max_length=250, blank=True, help_text="Where the visitor needs the product")
+
+
+def sqft_field():
+    return models.CharField("Area (sq ft)", max_length=250, blank=True, help_text="Area of the site, as typed")
+
+
 class ProductEnquiry(DeliveryTrackedModel):
     class Contact(models.TextChoices):
         CALL = "call", "Call"
@@ -54,8 +63,8 @@ class ProductEnquiry(DeliveryTrackedModel):
     preferred_contact = models.CharField(max_length=12, choices=Contact.choices, default=Contact.CALL)
     callback_at = models.DateTimeField(null=True, blank=True)
     visitor_type = models.CharField(max_length=20, choices=VisitorType.choices, blank=True)
-    location = models.CharField(max_length=250, blank=True, help_text="Where the visitor needs the product")
-    sqft = models.CharField("Area (sq ft)", max_length=250, blank=True, help_text="Area of the site, as typed")
+    location = location_field()
+    sqft = sqft_field()
     message = models.TextField(blank=True, max_length=2000)
     meeting = models.OneToOneField(
         "MeetingRequest", null=True, blank=True, editable=False, on_delete=models.SET_NULL,
@@ -78,6 +87,8 @@ class ContactEnquiry(DeliveryTrackedModel):
     name = models.CharField(max_length=120)
     email = models.EmailField()
     phone = models.CharField(max_length=20, blank=True, validators=[phone_validator])
+    location = location_field()
+    sqft = sqft_field()
     message = models.TextField(blank=True, max_length=2000, help_text='"How can we help?" (optional)')
 
     class Meta(DeliveryTrackedModel.Meta):
@@ -119,6 +130,8 @@ class MeetingRequest(DeliveryTrackedModel):
     phone = models.CharField(max_length=20, validators=[phone_validator])
     preferred_at = models.DateTimeField(null=True, blank=True, help_text="Scheduled requests only")
     visitor_type = models.CharField(max_length=20, choices=VisitorType.choices, blank=True)
+    location = location_field()
+    sqft = sqft_field()
     message = models.TextField(blank=True, max_length=2000, help_text="Topic / what they want to discuss")
     meet_link = models.CharField(
         max_length=200, blank=True, validators=[validate_meet_link],

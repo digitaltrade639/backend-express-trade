@@ -119,13 +119,15 @@
     <h2>Latest enquiries &amp; requests</h2>
     {% if dash.recent %}
     <table>
-      <thead><tr><th>Type</th><th>From</th><th>About</th><th>Status</th><th>Received</th></tr></thead>
+      <thead><tr><th>Type</th><th>From</th><th>About</th><th>Location</th><th>Area (sq ft)</th><th>Status</th><th>Received</th></tr></thead>
       <tbody>
         {% for r in dash.recent %}
         <tr>
           <td class="et-kind">{{ r.kind }}</td>
           <td><a href="{{ r.url }}">{{ r.name }}</a></td>
           <td class="et-detail">{{ r.detail|truncatechars:70 }}</td>
+          <td class="et-detail">{{ r.location|default:"-"|truncatechars:40 }}</td>
+          <td class="et-detail">{{ r.sqft|default:"-"|truncatechars:20 }}</td>
           <td><span class="et-status{% if r.is_new %} et-status--new{% endif %}">{{ r.status }}</span></td>
           <td class="et-when" title="{{ r.created_at }}">{{ r.created_at|timesince }} ago</td>
         </tr>

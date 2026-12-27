@@ -100,6 +100,8 @@ def build_dashboard(user):
         for obj in model.objects.order_by("-created_at")[:RECENT_LIMIT]:
             recent.append({
                 "kind": label, "name": obj.name, "detail": detail(obj),
+                # product enquiries only; the other forms do not ask for them
+                "location": getattr(obj, "location", ""), "sqft": getattr(obj, "sqft", ""),
                 "status": obj.get_status_display(), "is_new": getattr(obj, field) == new_value,
                 "created_at": obj.created_at, "url": _url(model, "change", args=[obj.pk]),
             })

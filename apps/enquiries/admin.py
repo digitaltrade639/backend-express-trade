@@ -89,8 +89,8 @@ class ProductEnquiryAdmin(DeliveryAdminMixin, admin.ModelAdmin):
 
 @admin.register(ContactEnquiry)
 class ContactEnquiryAdmin(DeliveryAdminMixin, admin.ModelAdmin):
-    list_display = ("created_at", "name", "email", "phone", "status", "email_state")
-    search_fields = ("name", "email", "phone", "message")
+    list_display = ("created_at", "name", "email", "phone", "location", "sqft", "status", "email_state")
+    search_fields = ("name", "email", "phone", "message", "location")
 
     @admin.display(description="Emails", boolean=True)
     def email_state(self, obj):
@@ -118,11 +118,11 @@ class AssignmentFilter(admin.SimpleListFilter):
 
 @admin.register(MeetingRequest)
 class MeetingRequestAdmin(DeliveryAdminMixin, admin.ModelAdmin):
-    list_display = ("created_at", "meeting_type", "live_state", "name", "phone", "preferred_at", "status",
-                    "handled_by", "link_state", "email_state")
+    list_display = ("created_at", "meeting_type", "live_state", "name", "phone", "location", "sqft",
+                    "preferred_at", "status", "handled_by", "link_state", "email_state")
     change_list_template = "admin/enquiries/meetingrequest/change_list.html"  # adds the Meeting desk button
     list_filter = ("status", "meeting_type", AssignmentFilter, "created_at")
-    search_fields = ("name", "email", "phone", "message")
+    search_fields = ("name", "email", "phone", "message", "location")
     editable_fields = {"status", "notes", "meet_link"}
     actions = ["claim_for_me", "mark_completed", "mark_cancelled", "resend_notifications", "resend_meet_link"]
     list_select_related = ("assigned_to",)
@@ -150,7 +150,7 @@ class MeetingRequestAdmin(DeliveryAdminMixin, admin.ModelAdmin):
     # Sections, top to bottom: who the visitor is first, then the meeting, who is handling it,
     # the emails, and the record's own timestamps. Every field on the page is read-only.
     detail_sections = (
-        ("Visitor", ("name", "phone", "email", "visitor_type", "product", "message")),
+        ("Visitor", ("name", "phone", "email", "visitor_type", "location", "sqft", "product", "message")),
         ("Meeting", ("meeting_type", "preferred_at", "status")),
         ("Handling", ("assigned_to", "assigned_at", "whatsapp_link")),
         ("Emails", ("link_sent_at", "link_attempts", "link_error", "delivery_state", "team_notified_at",

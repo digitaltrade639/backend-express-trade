@@ -57,6 +57,16 @@ def test_dashboard_shows_counts_and_latest(admin_client, data):
     assert 'id="nav-sidebar"' in html and 'href="/admin/catalog/product/"' in html
 
 
+def test_latest_enquiries_show_location_and_sqft(admin_client, data):
+    ProductEnquiry.objects.filter(name="Rajesh Sharma").update(location="Ranchi, Jharkhand", sqft="1200 sq ft")
+    html = admin_client.get("/admin/").content.decode()
+    assert "<th>Location</th><th>Area (sq ft)</th>" in html
+    row = re.search(r"<tr>(?:(?!</tr>).)*Rajesh Sharma(?:(?!</tr>).)*</tr>", html, re.S).group(0)
+    assert "Ranchi, Jharkhand" in row and "1200 sq ft" in row
+    meeting = re.search(r"<tr>(?:(?!</tr>).)*Amit Agrawal(?:(?!</tr>).)*</tr>", html, re.S).group(0)
+    assert meeting.count('<td class="et-detail">-</td>') == 2  # meetings have neither
+
+
 def test_every_dashboard_link_opens(admin_client, data):
     """Filter links must use lookups the admin allows, or Django bounces them to ?e=1."""
     _, html = text(admin_client)

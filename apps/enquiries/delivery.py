@@ -57,6 +57,10 @@ def _contact_rows(obj):
     return [("Name", obj.name), ("Email", obj.email), ("Phone", obj.phone or "-")]
 
 
+def _site_rows(obj):
+    return [("Location", obj.location or "-"), ("Area (sq ft)", obj.sqft or "-")]
+
+
 def _team_message(obj, kind):
     """The alert to staff. Replying goes to the visitor (Reply-To)."""
     desk = ("Open the Meeting desk", desk_url())
@@ -77,13 +81,12 @@ def _team_message(obj, kind):
                 ("Preferred contact", obj.get_preferred_contact_display()),
                 ("Preferred callback/meeting", _when(obj.callback_at)),
                 ("Visitor type", obj.get_visitor_type_display() or "-"),
-                ("Location", obj.location or "-"),
-                ("Area (sq ft)", obj.sqft or "-"),
+                *_site_rows(obj),
             ],
         )
     elif kind == "contact":
         email = Email(subject=f"[Contact] New message from {obj.name}", badge="Contact form",
-                      heading=f"New message from {obj.name}", details=_contact_rows(obj))
+                      heading=f"New message from {obj.name}", details=_contact_rows(obj) + _site_rows(obj))
     elif kind == "meeting":
         instant = obj.meeting_type == "instant"
         email = Email(
@@ -95,6 +98,7 @@ def _team_message(obj, kind):
                 ("Type", obj.get_meeting_type_display()),
                 ("Preferred time", _when(obj.preferred_at) or "NOW"),
                 ("Visitor type", obj.get_visitor_type_display() or "-"),
+                *_site_rows(obj),
             ],
             button=desk,
         )

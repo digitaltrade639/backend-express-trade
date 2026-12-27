@@ -59,6 +59,7 @@ class ProductEnquirySerializer(HoneypotMixin, serializers.ModelSerializer):
                     meeting_type=meeting_type,
                     name=validated_data["name"], email=validated_data["email"], phone=validated_data["phone"],
                     visitor_type=validated_data.get("visitor_type", ""),
+                    location=validated_data.get("location", ""), sqft=validated_data.get("sqft", ""),
                     message=f"Product enquiry: {product.name}\n{validated_data.get('message', '')}",
                     preferred_at=callback_at, live=not callback_at,
                     already_notified=True,  # the enquiry's own emails cover the team and the visitor
@@ -69,7 +70,7 @@ class ProductEnquirySerializer(HoneypotMixin, serializers.ModelSerializer):
 class ContactEnquirySerializer(HoneypotMixin, serializers.ModelSerializer):
     class Meta:
         model = ContactEnquiry
-        fields = ["name", "email", "phone", "message", "website"]
+        fields = ["name", "email", "phone", "location", "sqft", "message", "website"]
 
     def create(self, validated_data):
         validated_data.pop("website", None)
@@ -81,7 +82,7 @@ class MeetingRequestSerializer(HoneypotMixin, serializers.ModelSerializer):
 
     class Meta:
         model = MeetingRequest
-        fields = ["name", "email", "phone", "preferred_at", "visitor_type", "message", "website"]
+        fields = ["name", "email", "phone", "preferred_at", "visitor_type", "location", "sqft", "message", "website"]
 
     def validate_preferred_at(self, value):
         now = timezone.now()
@@ -104,6 +105,7 @@ class MeetingRequestSerializer(HoneypotMixin, serializers.ModelSerializer):
             meeting_type=self.context["meeting_type"],
             name=validated_data["name"], email=validated_data["email"], phone=validated_data["phone"],
             visitor_type=validated_data.get("visitor_type", ""), message=validated_data.get("message", ""),
+            location=validated_data.get("location", ""), sqft=validated_data.get("sqft", ""),
             preferred_at=None if instant else validated_data.get("preferred_at"),
             live=instant,  # only instant requests are watched live; scheduled ones stay with the team
         )
