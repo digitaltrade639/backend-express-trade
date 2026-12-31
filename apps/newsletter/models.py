@@ -110,9 +110,11 @@ class Campaign(TimeStampedModel):
 
     class Meta:
         ordering = ["-created_at"]
+        # Shown as "Newsletters" in the admin; the model, table and URLs keep the name "campaign".
+        verbose_name, verbose_name_plural = "newsletter", "newsletters"
 
     def __str__(self):
-        return self.subject or f"Campaign {self.pk}"
+        return self.subject or f"Newsletter {self.pk}"
 
     @property
     def product_url(self):

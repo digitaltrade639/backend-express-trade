@@ -72,14 +72,14 @@ class DeliveryAdminMixin:
 @admin.register(ProductEnquiry)
 class ProductEnquiryAdmin(DeliveryAdminMixin, admin.ModelAdmin):
     list_display = ("created_at", "name", "product_name", "phone", "preferred_contact",
-                    "visitor_type", "location", "sqft", "status", "meeting_state", "email_state")
+                    "visitor_type", "location", "sqft", "subscribe_newsletter", "status", "meeting_state", "email_state")
     list_select_related = ("meeting",)
 
     @admin.display(description="Meeting")
     def meeting_state(self, obj):
         """The Google Meet request created from this enquiry, if any (its status drives this one)."""
         return obj.meeting.get_status_display() if obj.meeting_id else "-"
-    list_filter = (*DeliveryAdminMixin.list_filter, "preferred_contact", "visitor_type")
+    list_filter = (*DeliveryAdminMixin.list_filter, "preferred_contact", "visitor_type", "subscribe_newsletter")
     search_fields = ("name", "email", "phone", "product_name", "location")
 
     @admin.display(description="Emails", boolean=True)
@@ -89,7 +89,9 @@ class ProductEnquiryAdmin(DeliveryAdminMixin, admin.ModelAdmin):
 
 @admin.register(ContactEnquiry)
 class ContactEnquiryAdmin(DeliveryAdminMixin, admin.ModelAdmin):
-    list_display = ("created_at", "name", "email", "phone", "location", "sqft", "status", "email_state")
+    list_display = ("created_at", "name", "email", "phone", "location", "sqft", "subscribe_newsletter", "status",
+                    "email_state")
+    list_filter = (*DeliveryAdminMixin.list_filter, "subscribe_newsletter")
     search_fields = ("name", "email", "phone", "message", "location")
 
     @admin.display(description="Emails", boolean=True)
@@ -150,7 +152,8 @@ class MeetingRequestAdmin(DeliveryAdminMixin, admin.ModelAdmin):
     # Sections, top to bottom: who the visitor is first, then the meeting, who is handling it,
     # the emails, and the record's own timestamps. Every field on the page is read-only.
     detail_sections = (
-        ("Visitor", ("name", "phone", "email", "visitor_type", "location", "sqft", "product", "message")),
+        ("Visitor", ("name", "phone", "email", "visitor_type", "location", "sqft", "subscribe_newsletter",
+                     "product", "message")),
         ("Meeting", ("meeting_type", "preferred_at", "status")),
         ("Handling", ("assigned_to", "assigned_at", "whatsapp_link")),
         ("Emails", ("link_sent_at", "link_attempts", "link_error", "delivery_state", "team_notified_at",

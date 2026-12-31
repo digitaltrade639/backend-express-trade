@@ -3,6 +3,7 @@ import os
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxLengthValidator
 from django.db import models
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.text import slugify
 
@@ -40,8 +41,7 @@ class Category(TimeStampedModel):
     parent = models.ForeignKey(
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="children"
     )
-    image = models.ImageField(upload_to="categories/", blank=True, validators=[CATALOG_RATIO],
-                              help_text=CATALOG_RATIO.help_text)
+    image = models.ImageField(upload_to="categories/", blank=True, help_text=CATALOG_RATIO.help_text)
     description = models.TextField(blank=True)
     order = models.PositiveIntegerField(default=0)
     is_active = models.BooleanField(default=True)
@@ -85,8 +85,7 @@ class CategoryImage(models.Model):
 
     category = models.ForeignKey(Category, on_delete=models.CASCADE, related_name="images")
     placement = models.CharField(max_length=10, choices=Placement.choices, default=Placement.HEADER)
-    image = models.ImageField(upload_to="categories/banners/", validators=[BANNER_RATIO],
-                              help_text=BANNER_RATIO.help_text)
+    image = models.ImageField(upload_to="categories/banners/", help_text=BANNER_RATIO.help_text)
     alt = models.CharField(max_length=200, blank=True)
     order = models.PositiveIntegerField(default=0, help_text="Lower numbers show first")
 
@@ -109,8 +108,7 @@ class Brand(TimeStampedModel):
                             help_text=f"At most {NAME_MAX} characters, e.g. Usha.")
     slug = models.SlugField(max_length=210, unique=True, blank=True)
     logo = models.ImageField(upload_to="brands/", blank=True)
-    image = models.ImageField(upload_to="brands/", blank=True, validators=[CATALOG_RATIO],
-                              help_text=CATALOG_RATIO.help_text)
+    image = models.ImageField(upload_to="brands/", blank=True, help_text=CATALOG_RATIO.help_text)
     description = models.TextField(blank=True)
     is_active = models.BooleanField(default=True)
 
@@ -128,6 +126,20 @@ class Brand(TimeStampedModel):
         self.description = clean_html(self.description)
         super().save(*args, **kwargs)
 
+
+
+def live_product_q(prefix=""):
+    """Products the public can see: published, in an active category, and not past their expiry
+    date. `prefix` reaches them through a relation, e.g. "products__" from Brand. Built per call,
+    so "today" is always the current date in India (settings.TIME_ZONE)."""
+    today = timezone.localdate()
+    return (Q(**{f"{prefix}is_active": True, f"{prefix}category__is_active": True})
+            & (Q(**{f"{prefix}expiry_date__isnull": True}) | Q(**{f"{prefix}expiry_date__gte": today})))
+
+
+class ProductQuerySet(models.QuerySet):
+    def live(self):
+        return self.filter(live_product_q())
 
 
 class Product(TimeStampedModel):
@@ -161,9 +173,15 @@ class Product(TimeStampedModel):
         help_text="Position among featured products (1 first). Only used when Featured is ticked; "
                   "featured products without a number come after the numbered ones.")
     is_active = models.BooleanField(default=True)
+    expiry_date = models.DateField(
+        null=True, blank=True,
+        help_text="Optional. The product shows on the website up to and including this date, then "
+                  "disappears from the listing by itself. Leave empty to show it always.")
     published_at = models.DateTimeField(null=True, blank=True, editable=False)
     seo_title = models.CharField(max_length=70, blank=True)
     seo_description = models.CharField(max_length=160, blank=True)
+
+    objects = ProductQuerySet.as_manager()
 
     class Meta:
         # Featured first, in their set order (unnumbered ones last); then everything else A to Z.
@@ -175,6 +193,10 @@ class Product(TimeStampedModel):
 
     def __str__(self):
         return self.name
+
+    @property
+    def is_expired(self):
+        return bool(self.expiry_date and self.expiry_date < timezone.localdate())
 
     @property
     def vertical(self):
@@ -207,7 +229,7 @@ class Product(TimeStampedModel):
 
 class ProductImage(models.Model):
     product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="images")
-    image = models.ImageField(upload_to="products/", validators=[CATALOG_RATIO], help_text=CATALOG_RATIO.help_text)
+    image = models.ImageField(upload_to="products/", help_text=CATALOG_RATIO.help_text)
     thumbnail = models.ImageField(upload_to="products/thumbs/", blank=True, editable=False)
     alt = models.CharField(max_length=200, blank=True)
     order = models.PositiveIntegerField(default=0)
@@ -297,7 +319,7 @@ class ProductDocument(models.Model):
 
     product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="documents")
     title = models.CharField(max_length=150)
-    file = models.FileField(upload_to="product_docs/", validators=[validate_pdf])
+    file = models.FileField(upload_to="product_docs/", validators=[validate_pdf], help_text="PDF files only (.pdf).")
     doc_type = models.CharField(max_length=10, choices=Type.choices, default=Type.DATASHEET)
     orientation = models.CharField(
         max_length=10, choices=Orientation.choices, blank=True,

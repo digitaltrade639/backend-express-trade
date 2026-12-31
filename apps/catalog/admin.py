@@ -1,6 +1,7 @@
 from django import forms
 from django.contrib import admin
 from django.core.exceptions import NON_FIELD_ERRORS
+from django.utils import timezone
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 
@@ -114,7 +115,9 @@ class DocumentInlineForm(forms.ModelForm):
     class Meta:
         model = ProductDocument
         fields = ("file", "orientation", "key_points")
-        widgets = {"key_points": CollapsibleTextarea}
+        # The file picker offers only PDFs; validate_pdf still checks the content on save.
+        widgets = {"key_points": CollapsibleTextarea,
+                   "file": RemovableFileInput(attrs={"accept": ".pdf,application/pdf"})}
 
 
 class DocumentInline(admin.StackedInline):
@@ -138,18 +141,70 @@ class DocumentInline(admin.StackedInline):
         )
 
 
+class ProductAdminForm(forms.ModelForm):
+    """Expiry date: the browser's own date picker, with days before today disabled (Django's admin
+    calendar cannot disable dates). The server refuses a past date too, unless it is the date
+    the product already had (an expired product can still be edited without changing it)."""
+
+    class Meta:
+        model = Product
+        fields = ("expiry_date",)  # the admin adds the rest (ProductAdmin.fields)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        field = self.fields.get("expiry_date")
+        if field is None:
+            return
+        today = timezone.localdate()
+        saved = self.instance.expiry_date if self.instance.pk else None
+        earliest = min(today, saved) if saved else today
+        field.widget = forms.DateInput(attrs={"type": "date", "min": earliest.isoformat()}, format="%Y-%m-%d")
+
+    def clean_expiry_date(self):
+        value = self.cleaned_data.get("expiry_date")
+        saved = self.instance.expiry_date if self.instance.pk else None
+        if value and value < timezone.localdate() and value != saved:
+            raise forms.ValidationError("Choose today or a later date.")
+        return value
+
+
+class ExpiryFilter(admin.SimpleListFilter):
+    title, parameter_name = "expiry", "expiry"
+
+    def lookups(self, request, model_admin):
+        return [("expired", "Expired (hidden on the website)"), ("dated", "Has an expiry date, still showing"),
+                ("none", "No expiry date")]
+
+    def queryset(self, request, queryset):
+        today = timezone.localdate()
+        if self.value() == "expired":
+            return queryset.filter(expiry_date__lt=today)
+        if self.value() == "dated":
+            return queryset.filter(expiry_date__gte=today)
+        if self.value() == "none":
+            return queryset.filter(expiry_date__isnull=True)
+        return queryset
+
+
 @admin.register(Product)
 class ProductAdmin(CharLimitAdminMixin, admin.ModelAdmin):
+    form = ProductAdminForm
     fields = ("name", "brand", "category", "sub_category", "short_description", "youtube_url",
-              "is_ambiance", "is_featured", "featured_order", "is_active")
-    list_display = ("name", "brand", "category", "sub_category", "is_ambiance", "is_active", "is_featured",
-                    "featured_order", "updated_at")
+              "is_ambiance", "is_featured", "featured_order", "is_active", "expiry_date")
+    list_display = ("name", "brand", "category", "sub_category", "is_ambiance", "is_active", "expiry_state",
+                    "is_featured", "featured_order", "updated_at")
     list_editable = ("featured_order",)  # set the featured order straight from the list
 
     def get_changelist_form(self, request, **kwargs):
         kwargs.setdefault("form", ListEditForm)
         return super().get_changelist_form(request, **kwargs)
-    list_filter = ("is_active", "is_featured", "is_ambiance", "brand", "category")
+    list_filter = ("is_active", ExpiryFilter, "is_featured", "is_ambiance", "brand", "category")
+
+    @admin.display(description="Expiry date", ordering="expiry_date")
+    def expiry_state(self, obj):
+        if not obj.expiry_date:
+            return "-"
+        return f"{obj.expiry_date:%d %b %Y}" + (" (expired, hidden)" if obj.is_expired else "")
     search_fields = ("name", "short_description")
     inlines = [ImageInline, DocumentInline]
     actions = ["publish", "unpublish", "reindex_pdfs"]

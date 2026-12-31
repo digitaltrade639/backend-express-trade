@@ -37,34 +37,52 @@ def test_catalog_sizes_refused(size, message):
         CATALOG_RATIO(upload(size))
 
 
-def test_the_admin_shows_the_rule_and_refuses_a_wrong_brand_image(admin_client, settings, tmp_path):
+HINTS = {
+    "/admin/content/banner/add/": ["Image ratio 16:9, at least 1280×720 px (e.g. 2560×1440 or 1280×720).",
+                                   "Image ratio 9:16, at least 720×1280 px (e.g. 720×1280 or 1080×1920)."],
+    "/admin/catalog/brand/add/": ["Image ratio 5:4, at least 720×576 px"],
+    "/admin/catalog/category/add/": ["Image ratio 5:4, at least 720×576 px",
+                                     '<div class="help">Image ratio 16:9, at least 1280×720 px'],  # header/footer rows
+    "/admin/catalog/product/add/": ["Image ratio 5:4, at least 720×576 px"],
+}
+
+
+@pytest.mark.parametrize("url", HINTS)
+def test_the_admin_shows_the_recommended_size_under_each_image_field(admin_client, url):
+    page = admin_client.get(url).content.decode()
+    for hint in HINTS[url]:
+        assert hint in page, hint
+
+
+def test_images_of_any_size_are_accepted(admin_client, settings, tmp_path):
+    """The sizes are hints only: staff may upload any image."""
+    from apps.catalog.models import Category, CategoryImage, ProductImage
+    from apps.content.models import Banner
+    from tests.helpers import product_form
+
     settings.MEDIA_ROOT = tmp_path
-    page = admin_client.get("/admin/catalog/brand/add/").content.decode()
-    assert "Image ratio 5:4, at least 720×576 px" in page
-    assert "Image ratio 16:9, at least 1280×720 px" in admin_client.get("/admin/content/banner/add/").content.decode()
     res = admin_client.post("/admin/catalog/brand/add/", {"name": "Usha", "image": upload((800, 800)), "is_active": "on"})
-    assert res.status_code == 200 and "must have a 5:4 ratio" in res.content.decode() and not Brand.objects.exists()
-    res = admin_client.post("/admin/catalog/brand/add/", {"name": "Usha", "image": upload((720, 576)), "is_active": "on"})
     assert res.status_code == 302 and Brand.objects.get().image
-
-
-def test_images_saved_earlier_are_not_rechecked(admin_client, settings, tmp_path):
-    settings.MEDIA_ROOT = tmp_path
-    brand = Brand.objects.create(name="Usha", image=upload((800, 800)))  # e.g. uploaded before the rule
-    res = admin_client.post(f"/admin/catalog/brand/{brand.pk}/change/", {"name": "Usha Fans", "is_active": "on"})
-    assert res.status_code == 302 and Brand.objects.get().name == "Usha Fans"
-
-
-def test_category_header_and_footer_images_must_be_16_9(admin_client, settings, tmp_path):
-    from apps.catalog.models import Category, CategoryImage
-
-    settings.MEDIA_ROOT = tmp_path
-    page = admin_client.get("/admin/catalog/category/add/").content.decode()
-    assert '<div class="help">Image ratio 16:9, at least 1280×720 px' in page  # under each row's file picker
+    res = admin_client.post("/admin/content/banner/add/", {
+        "title": "Sale", "image_desktop": upload((800, 800)), "image_mobile": upload((500, 500)),
+        "order": "0", "is_active": "on"})
+    assert res.status_code == 302 and Banner.objects.get().image_mobile
     fans = Category.objects.create(name="Fans")
-    with pytest.raises(ValidationError, match="16:9 ratio"):
-        CategoryImage(category=fans, placement="footer", image=upload((720, 576))).full_clean()
-    img = CategoryImage(category=fans, placement="header", image=upload((2560, 1440)))
-    img.full_clean()
-    img.save()
-    assert img.image.width == 2560  # not shrunk
+    CategoryImage(category=fans, placement="header", image=upload((300, 300))).full_clean()
+    sub = Category.objects.create(name="Ceiling", parent=fans)
+    data = product_form(fans.pk, "Fan", sub_category=sub.pk, brand=Brand.objects.get().pk)
+    data["images-0-image"] = upload((640, 480))
+    assert admin_client.post("/admin/catalog/product/add/", data).status_code == 302
+    assert ProductImage.objects.count() == 1
+
+
+def test_mobile_banners_are_kept_at_full_size(admin_client, settings, tmp_path):
+    from apps.content.models import Banner
+
+    settings.MEDIA_ROOT = tmp_path
+    res = admin_client.post("/admin/content/banner/add/", {
+        "title": "Sale", "image_desktop": upload((2560, 1440)), "image_mobile": upload((1080, 1920)),
+        "order": "0", "is_active": "on"})
+    assert res.status_code == 302
+    banner = Banner.objects.get()
+    assert (banner.image_desktop.width, banner.image_mobile.height) == (2560, 1920)

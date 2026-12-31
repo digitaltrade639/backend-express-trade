@@ -1,3 +1,4 @@
+import re
 from datetime import timedelta
 
 import pytest
@@ -406,3 +407,15 @@ def test_campaign_message_id_is_on_the_sender_domain(make_subscriber, settings):
     msg = mail.outbox[0].message()
     assert msg["Message-ID"].endswith("@expresstradecom.in>")
     assert msg["List-Unsubscribe-Post"] == "List-Unsubscribe=One-Click"
+
+
+def test_campaigns_are_called_newsletters_in_the_admin(admin_client):
+    ready_campaign()
+    index = admin_client.get("/admin/").content.decode()
+    assert "Newsletters" in index and ">Campaigns<" not in index
+    page = admin_client.get("/admin/newsletter/campaign/").content.decode()
+    assert "Select newsletter to change" in page
+    assert "Send selected newsletters to all confirmed subscribers" in page
+    visible = re.sub(r'value="[^"]*"', "", page)  # internal action codes (send_campaigns) are not shown
+    assert "campaign" not in re.sub(r"<[^>]+>", "", visible).lower()
+    assert "Add newsletter" in admin_client.get("/admin/newsletter/campaign/add/").content.decode()

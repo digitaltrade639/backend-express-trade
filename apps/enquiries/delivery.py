@@ -58,7 +58,8 @@ def _contact_rows(obj):
 
 
 def _site_rows(obj):
-    return [("Location", obj.location or "-"), ("Area (sq ft)", obj.sqft or "-")]
+    return [("Location", obj.location or "-"), ("Area (sq ft)", obj.sqft or "-"),
+            ("Newsletter", "Yes, subscribed" if obj.subscribe_newsletter else "No")]
 
 
 def _team_message(obj, kind):

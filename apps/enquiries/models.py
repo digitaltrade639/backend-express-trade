@@ -49,6 +49,12 @@ def sqft_field():
     return models.CharField("Area (sq ft)", max_length=250, blank=True, help_text="Area of the site, as typed")
 
 
+def newsletter_field():
+    """The visitor's tick on "Send me product news": their consent, kept with the submission."""
+    return models.BooleanField("Newsletter", default=False,
+                               help_text="Ticked 'Send me product news' on the form (added as a subscriber)")
+
+
 class ProductEnquiry(DeliveryTrackedModel):
     class Contact(models.TextChoices):
         CALL = "call", "Call"
@@ -65,6 +71,7 @@ class ProductEnquiry(DeliveryTrackedModel):
     visitor_type = models.CharField(max_length=20, choices=VisitorType.choices, blank=True)
     location = location_field()
     sqft = sqft_field()
+    subscribe_newsletter = newsletter_field()
     message = models.TextField(blank=True, max_length=2000)
     meeting = models.OneToOneField(
         "MeetingRequest", null=True, blank=True, editable=False, on_delete=models.SET_NULL,
@@ -89,6 +96,7 @@ class ContactEnquiry(DeliveryTrackedModel):
     phone = models.CharField(max_length=20, blank=True, validators=[phone_validator])
     location = location_field()
     sqft = sqft_field()
+    subscribe_newsletter = newsletter_field()
     message = models.TextField(blank=True, max_length=2000, help_text='"How can we help?" (optional)')
 
     class Meta(DeliveryTrackedModel.Meta):
@@ -132,6 +140,7 @@ class MeetingRequest(DeliveryTrackedModel):
     visitor_type = models.CharField(max_length=20, choices=VisitorType.choices, blank=True)
     location = location_field()
     sqft = sqft_field()
+    subscribe_newsletter = newsletter_field()
     message = models.TextField(blank=True, max_length=2000, help_text="Topic / what they want to discuss")
     meet_link = models.CharField(
         max_length=200, blank=True, validators=[validate_meet_link],

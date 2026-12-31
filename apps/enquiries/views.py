@@ -72,7 +72,23 @@ class PublicFormView(PublicAPIMixin, CreateAPIView):
         self.check_allowed(serializer.validated_data)
         obj = serializer.save()
         run_in_background(deliver, type(obj), obj.pk)
+        if getattr(obj, "subscribe_newsletter", False):
+            _subscribe(obj)
         return self.build_response(obj)
+
+
+NEWSLETTER_SOURCES = {"ProductEnquiry": "product enquiry", "ContactEnquiry": "contact form",
+                      "MeetingRequest": "meeting request"}
+
+
+def _subscribe(obj):
+    """The visitor ticked "Send me product news": add them to the newsletter (see
+    apps.newsletter.services.subscribe_from_form) and send the welcome email after saving."""
+    from apps.newsletter.services import send_confirmed_emails, subscribe_from_form
+
+    sub = subscribe_from_form(obj.email, NEWSLETTER_SOURCES.get(type(obj).__name__, "enquiry"))
+    if sub:
+        run_in_background(send_confirmed_emails, sub.pk)
 
 
 def _with_meeting(message, payload):

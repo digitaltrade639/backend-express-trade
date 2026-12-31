@@ -68,6 +68,27 @@ def request_subscription(email, source="website"):
     return None if recently else sub
 
 
+def subscribe_from_form(email, source):
+    """The visitor ticked "Send me product news" on an enquiry, contact or meeting form: that tick
+    is their consent, recorded with its source and time, so they are subscribed straight away (no
+    confirmation email). They get the welcome email, which carries the unsubscribe link. The team
+    alert is skipped: the form's own team email already says "Newsletter: Yes".
+    Returns the subscriber when the welcome email should be sent, else None (already subscribed)."""
+    email = email.strip().lower()
+    sub, _ = Subscriber.objects.get_or_create(email=email, defaults={"consent_source": source})
+    if sub.is_active:
+        return None
+    if sub.unsubscribed_at:
+        sub.restart_subscription()  # ticking the box again is a fresh consent; old links stop working
+    now = timezone.now()
+    sub.consent_at = sub.confirmed_at = sub.welcome_requested_at = now
+    sub.consent_source = source
+    sub.team_notified_at = now
+    sub.welcome_sent_at = None
+    sub.save()
+    return sub
+
+
 def send_confirmation(pk):
     """Idempotent: sends the double opt-in email once; failures are recorded for the retry job."""
     sub = Subscriber.objects.filter(pk=pk).first()
@@ -216,8 +237,8 @@ def check_can_start(campaign):
         return "not marked ready to send"
     if not campaign.subject or not campaign.body:
         return "subject or message is empty"
-    if campaign.product_id and not campaign.product.is_active:
-        return "its product is not published"
+    if campaign.product_id and (not campaign.product.is_active or campaign.product.is_expired):
+        return "its product is not published or has expired"
     if not Subscriber.objects.active().exists():
         return "there are no confirmed subscribers"
     return None

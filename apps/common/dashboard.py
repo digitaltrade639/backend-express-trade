@@ -131,7 +131,7 @@ def build_dashboard(user):
                       "parts": [{"text": f'{s["pending"]} waiting to confirm', "url": _url(Subscriber)}]})
     if _can(user, Campaign):
         drafts = Campaign.objects.filter(status=Campaign.Status.DRAFT).count()
-        tiles.append({"label": "Draft campaigns", "value": drafts,
+        tiles.append({"label": "Draft newsletters", "value": drafts,
                       "url": _url(Campaign, query="status__exact=draft"), "parts": []})
 
     recent.sort(key=lambda r: r["created_at"], reverse=True)

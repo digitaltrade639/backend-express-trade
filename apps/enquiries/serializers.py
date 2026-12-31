@@ -21,15 +21,21 @@ class HoneypotMixin(serializers.Serializer):
     website = serializers.CharField(required=False, allow_blank=True, write_only=True)
 
 
+class LiveProductField(serializers.SlugRelatedField):
+    """A product shown on the website (not hidden, not expired). The queryset is built on each
+    request: a class-level filter would freeze "today" at server start."""
+
+    def get_queryset(self):
+        return Product.objects.live()
+
+
 class ProductEnquirySerializer(HoneypotMixin, serializers.ModelSerializer):
-    product = serializers.SlugRelatedField(
-        slug_field="slug", queryset=Product.objects.filter(is_active=True)
-    )
+    product = LiveProductField(slug_field="slug", queryset=Product.objects.all())
 
     class Meta:
         model = ProductEnquiry
         fields = ["product", "name", "email", "phone", "preferred_contact", "callback_at",
-                  "visitor_type", "location", "sqft", "message", "website"]
+                  "visitor_type", "location", "sqft", "message", "subscribe_newsletter", "website"]
 
     def validate_callback_at(self, value):
         if value and value < timezone.now():
@@ -60,6 +66,7 @@ class ProductEnquirySerializer(HoneypotMixin, serializers.ModelSerializer):
                     name=validated_data["name"], email=validated_data["email"], phone=validated_data["phone"],
                     visitor_type=validated_data.get("visitor_type", ""),
                     location=validated_data.get("location", ""), sqft=validated_data.get("sqft", ""),
+                    subscribe_newsletter=validated_data.get("subscribe_newsletter", False),
                     message=f"Product enquiry: {product.name}\n{validated_data.get('message', '')}",
                     preferred_at=callback_at, live=not callback_at,
                     already_notified=True,  # the enquiry's own emails cover the team and the visitor
@@ -70,7 +77,7 @@ class ProductEnquirySerializer(HoneypotMixin, serializers.ModelSerializer):
 class ContactEnquirySerializer(HoneypotMixin, serializers.ModelSerializer):
     class Meta:
         model = ContactEnquiry
-        fields = ["name", "email", "phone", "location", "sqft", "message", "website"]
+        fields = ["name", "email", "phone", "location", "sqft", "message", "subscribe_newsletter", "website"]
 
     def create(self, validated_data):
         validated_data.pop("website", None)
@@ -82,7 +89,8 @@ class MeetingRequestSerializer(HoneypotMixin, serializers.ModelSerializer):
 
     class Meta:
         model = MeetingRequest
-        fields = ["name", "email", "phone", "preferred_at", "visitor_type", "location", "sqft", "message", "website"]
+        fields = ["name", "email", "phone", "preferred_at", "visitor_type", "location", "sqft", "message",
+                  "subscribe_newsletter", "website"]
 
     def validate_preferred_at(self, value):
         now = timezone.now()
@@ -106,6 +114,7 @@ class MeetingRequestSerializer(HoneypotMixin, serializers.ModelSerializer):
             name=validated_data["name"], email=validated_data["email"], phone=validated_data["phone"],
             visitor_type=validated_data.get("visitor_type", ""), message=validated_data.get("message", ""),
             location=validated_data.get("location", ""), sqft=validated_data.get("sqft", ""),
+            subscribe_newsletter=validated_data.get("subscribe_newsletter", False),
             preferred_at=None if instant else validated_data.get("preferred_at"),
             live=instant,  # only instant requests are watched live; scheduled ones stay with the team
         )

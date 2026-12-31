@@ -1,7 +1,7 @@
 import django_filters
 from django.db.models import Q
 
-from .models import Brand, Category, Product
+from .models import Brand, Category, Product, live_product_q
 
 
 class ProductFilter(django_filters.FilterSet):
@@ -48,8 +48,9 @@ class ProductFilter(django_filters.FilterSet):
 
 
 def _live_products(prefix=""):
-    """Conditions for products the public can see (as on /products/): active, in an active category."""
-    return Q(**{f"{prefix}is_active": True, f"{prefix}category__is_active": True})
+    """Conditions for products the public can see (as on /products/): active, in an active
+    category, not expired."""
+    return live_product_q(prefix)
 
 
 class BrandFilter(django_filters.FilterSet):

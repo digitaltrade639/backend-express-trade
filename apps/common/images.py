@@ -35,8 +35,11 @@ from django.utils.deconstruct import deconstructible  # noqa: E402
 
 @deconstructible
 class AspectRatioValidator:
-    """The uploaded image must have this width:height ratio (within 1%) and be at least min_width x
-    min_height. Checked on upload in the admin; images saved earlier are not re-checked."""
+    """A recommended image size: width:height ratio (within 1%) and at least min_width x min_height.
+
+    The models use only its `help_text` (shown under the upload field in the admin): staff asked
+    for a hint, not a check, so any image is accepted. Calling it still validates a file, should a
+    field ever need the check again (add it to the field's validators)."""
 
     TOLERANCE = 0.01
 
@@ -79,5 +82,7 @@ class AspectRatioValidator:
                 code="too_small")
 
 
+# Recommended sizes, shown as help text in the admin (not enforced).
 BANNER_RATIO = AspectRatioValidator(16, 9, 1280, 720, "2560×1440 or 1280×720")
+MOBILE_BANNER_RATIO = AspectRatioValidator(9, 16, 720, 1280, "720×1280 or 1080×1920")
 CATALOG_RATIO = AspectRatioValidator(5, 4, 720, 576, "720×576 or 1440×1152")

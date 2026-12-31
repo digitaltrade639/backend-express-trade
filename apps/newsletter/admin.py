@@ -132,7 +132,7 @@ class CampaignAdmin(RichTextAdminMixin, admin.ModelAdmin):
     def has_delete_permission(self, request, obj=None):
         return obj is None or obj.status == Campaign.Status.DRAFT
 
-    @admin.action(description="Send selected campaigns to all confirmed subscribers")
+    @admin.action(description="Send selected newsletters to all confirmed subscribers")
     def send_campaigns(self, request, queryset):
         for campaign in queryset:
             error = check_can_start(campaign)
@@ -152,4 +152,4 @@ class CampaignAdmin(RichTextAdminMixin, admin.ModelAdmin):
     def cancel_campaigns(self, request, queryset):
         updated = queryset.filter(status__in=[Campaign.Status.DRAFT, Campaign.Status.SENDING]).update(
             status=Campaign.Status.CANCELLED)
-        self.message_user(request, f"Cancelled {updated} campaign(s).")
+        self.message_user(request, f"Cancelled {updated} newsletter(s).")

@@ -2,7 +2,7 @@ from django.core.validators import MaxLengthValidator, RegexValidator
 from django.db import models
 
 from apps.common.html import clean_html
-from apps.common.images import BANNER_RATIO, optimise_image
+from apps.common.images import BANNER_RATIO, MOBILE_BANNER_RATIO, optimise_image
 from apps.common.models import TimeStampedModel
 from apps.common.validators import validate_absolute_http_url, validate_site_link
 
@@ -20,22 +20,24 @@ class OptimisedImageMixin:
         super().save(*args, **kwargs)
 
 
-BANNER_TEXT_MAX = 50  # banner title and subtitle
+BANNER_TITLE_MAX = 50
+BANNER_SUBTITLE_MAX = 150
 
 
 class Banner(OptimisedImageMixin, TimeStampedModel):
     """Homepage hero carousel slide (PRD: about 4-5 images)."""
 
-    image_fields = (("image_desktop", 2560), ("image_mobile", 1200))  # 2560: keeps a 2560×1440 banner sharp
+    # 2560 / 1920: keep a 2560×1440 desktop and a 1080×1920 mobile banner sharp
+    image_fields = (("image_desktop", 2560), ("image_mobile", 1920))
 
-    # Limits like category names (BANNER_TEXT_MAX). The columns stay wider so banners saved before
-    # the limit still load; they must be shortened the next time they are edited.
-    title = models.CharField(max_length=120, validators=[MaxLengthValidator(BANNER_TEXT_MAX)],
-                             help_text=f"At most {BANNER_TEXT_MAX} characters.")
-    subtitle = models.CharField(max_length=250, blank=True, validators=[MaxLengthValidator(BANNER_TEXT_MAX)],
-                                help_text=f"At most {BANNER_TEXT_MAX} characters.")
-    image_desktop = models.ImageField(upload_to="banners/", validators=[BANNER_RATIO], help_text=BANNER_RATIO.help_text)
-    image_mobile = models.ImageField(upload_to="banners/", blank=True)
+    # The columns stay wider so banners saved before these limits still load; they must be
+    # shortened the next time they are edited.
+    title = models.CharField(max_length=120, validators=[MaxLengthValidator(BANNER_TITLE_MAX)],
+                             help_text=f"At most {BANNER_TITLE_MAX} characters.")
+    subtitle = models.CharField(max_length=250, blank=True, validators=[MaxLengthValidator(BANNER_SUBTITLE_MAX)],
+                                help_text=f"At most {BANNER_SUBTITLE_MAX} characters.")
+    image_desktop = models.ImageField(upload_to="banners/", help_text=BANNER_RATIO.help_text)
+    image_mobile = models.ImageField(upload_to="banners/", blank=True, help_text=MOBILE_BANNER_RATIO.help_text)
     alt = models.CharField(max_length=200, blank=True)
     button_label = models.CharField(max_length=40, blank=True)
     link_url = models.CharField(
